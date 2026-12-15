@@ -145,8 +145,11 @@ struct LiveRewindServiceTests {
     @Test func stoppedTranscriptionCannotUploadOrRestoreHistory() async {
         let gate = TranscriptionGate()
         let h = RewindHarness(transcriber: gate)
-        let request = Task { await h.service.ask(RewindQuery(question: "q", kind: .word, speakAnswer: false)) }
-        await gate.waitForStart()
+        let request = Task {
+            defer { gate.requestEnded() }
+            return await h.service.ask(RewindQuery(question: "q", kind: .word, speakAnswer: false))
+        }
+        #expect(await gate.waitForStart())
         h.service.clearSessionHistory()
         gate.finish()
         #expect(await request.value == .notListening)
@@ -159,8 +162,11 @@ struct LiveRewindServiceTests {
     @Test func revokedConsentIsCheckedAfterTranscription() async {
         let gate = TranscriptionGate()
         let h = RewindHarness(transcriber: gate)
-        let request = Task { await h.service.ask(RewindQuery(question: "q", kind: .word, speakAnswer: false)) }
-        await gate.waitForStart()
+        let request = Task {
+            defer { gate.requestEnded() }
+            return await h.service.ask(RewindQuery(question: "q", kind: .word, speakAnswer: false))
+        }
+        #expect(await gate.waitForStart())
         h.preferences.preferences.cloudProcessingConsent = false
         gate.finish()
         guard case .needsCloudConsent = await request.value else {

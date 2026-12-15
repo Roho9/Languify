@@ -22,6 +22,7 @@ final class ListeningSessionManager {
     private(set) var buffer: RollingAudioBuffer
     @ObservationIgnored private lazy var capture = makeCapture()
     private var pendingStart: UUID?
+    private let isInBackground: () -> Bool
     private let permissionRequest: () async -> Bool
     private let modelReady: (HeritageLanguage) async -> Bool
     private let audioSession: AudioSessionController
@@ -41,9 +42,11 @@ final class ListeningSessionManager {
     init(
         audioSession: AudioSessionController, preferences: PreferencesStore,
         modelReady: @escaping (HeritageLanguage) async -> Bool,
+        isInBackground: @escaping () -> Bool = { UIApplication.shared.applicationState == .background },
         permissionRequest: @escaping () async -> Bool = { await AVAudioApplication.requestRecordPermission() }
     ) {
         self.modelReady = modelReady
+        self.isInBackground = isInBackground
         self.permissionRequest = permissionRequest
         self.audioSession = audioSession
         self.preferences = preferences
@@ -70,7 +73,7 @@ final class ListeningSessionManager {
         // Never capture conversations that this device cannot transcribe.
         let ready = await modelReady(preferences.language)
         guard pendingStart == id else { return }
-        guard ready, !Task.isCancelled, UIApplication.shared.applicationState != .background else {
+        guard ready, !Task.isCancelled, !isInBackground() else {
             discardSession()
             lastError = ready ? ListeningFailure.cannotStartInBackground.userMessage :
                 "The on-device speech model isn’t ready. Check Live Rewind for availability or try a family conversation in Learn."
@@ -81,7 +84,7 @@ final class ListeningSessionManager {
         // is visible. Never allow an old reply to authorise a new session.
         guard pendingStart == id else { return }
         pendingStart = nil
-        guard !Task.isCancelled, UIApplication.shared.applicationState != .background else {
+        guard !Task.isCancelled, !isInBackground() else {
             discardSession()
             lastError = ListeningFailure.cannotStartInBackground.userMessage
             return
@@ -189,7 +192,7 @@ final class ListeningSessionManager {
             Log.audio.info("Capture started (resume: \(isResume, privacy: .public))")
         } catch {
             let failure: ListeningFailure
-            if UIApplication.shared.applicationState == .background, !isResume {
+            if isInBackground(), !isResume {
                 failure = .cannotStartInBackground
             } else {
                 failure = .audioEngineFailed(error.localizedDescription)

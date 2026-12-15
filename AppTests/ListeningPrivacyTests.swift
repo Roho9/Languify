@@ -13,13 +13,17 @@ struct ListeningPrivacyTests {
     @Test func stoppingDuringPermissionPromptInvalidatesLateGrant() async {
         let shown = AsyncStream<Void>.makeStream()
         let reply = AsyncStream<Void>.makeStream()
-        let session = ListeningSessionManager(audioSession: AudioSessionController(), preferences: preferences(), modelReady: { _ in true }) {
+        let session = ListeningSessionManager(audioSession: AudioSessionController(), preferences: preferences(), modelReady: { _ in true }, isInBackground: { false }) {
             shown.continuation.yield(())
             for await _ in reply.stream {}
             return true
         }
-        let start = Task { await session.startAfterParticipantConsent() }
-        for await _ in shown.stream { break }
+        let start = Task {
+            defer { shown.continuation.finish() }
+            await session.startAfterParticipantConsent()
+        }
+        var prompt = shown.stream.makeAsyncIterator()
+        #expect(await prompt.next() != nil)
         #expect(session.state == .requestingPermission)
         await session.stop()
         reply.continuation.finish()
@@ -30,12 +34,24 @@ struct ListeningPrivacyTests {
     }
 
     @Test func permissionDenialAndResetNeverStartCapture() async {
-        let session = ListeningSessionManager(audioSession: AudioSessionController(), preferences: preferences(), modelReady: { _ in true }) { false }
+        let session = ListeningSessionManager(audioSession: AudioSessionController(), preferences: preferences(), modelReady: { _ in true }, isInBackground: { false }) { false }
         await session.startAfterParticipantConsent()
         #expect(session.state == .failed(.microphonePermissionDenied))
         session.handle(.mediaServicesReset)
         #expect(!session.state.isCapturing)
         #expect(session.bufferedSeconds == 0)
+    }
+
+    @Test func backgroundEntryCannotPromptOrStartCapture() async {
+        let session = ListeningSessionManager(audioSession: AudioSessionController(), preferences: preferences(),
+            modelReady: { _ in true }, isInBackground: { true }) {
+            Issue.record("Background start must be refused before asking for permission")
+            return false
+        }
+        await session.startAfterParticipantConsent()
+        #expect(session.state == .idle)
+        #expect(session.lastError == ListeningFailure.cannotStartInBackground.userMessage)
+        #expect(session.startedAt == nil)
     }
 
     @Test func missingModelDoesNotRequestTheMicrophone() async {

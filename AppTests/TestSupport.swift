@@ -138,9 +138,12 @@ nonisolated final class TranscriptionGate: SpeechTranscribing {
     private let started = AsyncStream<Void>.makeStream()
     private let release = AsyncStream<Void>.makeStream()
 
-    func waitForStart() async {
-        for await _ in started.stream { return }
+    func waitForStart() async -> Bool {
+        var events = started.stream.makeAsyncIterator()
+        return await events.next() != nil
     }
+
+    func requestEnded() { started.continuation.finish() }
 
     func finish() { release.continuation.finish() }
 
