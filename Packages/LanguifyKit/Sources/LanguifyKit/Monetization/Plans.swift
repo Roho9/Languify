@@ -82,7 +82,7 @@ public struct PlanCatalog: Codable, Equatable, Sendable {
     )
 }
 
-/// Counts metered usage per calendar day in the user's time zone.
+/// Counts metered usage per UTC day, matching the server.
 public struct UsageLedger: Codable, Equatable, Sendable {
     public var day: String
     public var counts: [MeteredAction: Int]
@@ -92,13 +92,19 @@ public struct UsageLedger: Codable, Equatable, Sendable {
         self.counts = counts
     }
 
-    public static func dayKey(for date: Date, calendar: Calendar = .current) -> String {
+    public static let utc: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        return calendar
+    }()
+
+    public static func dayKey(for date: Date, calendar: Calendar = UsageLedger.utc) -> String {
         let c = calendar.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
 
     /// Resets counts when the day changes.
-    public mutating func roll(to date: Date, calendar: Calendar = .current) {
+    public mutating func roll(to date: Date, calendar: Calendar = UsageLedger.utc) {
         let key = Self.dayKey(for: date, calendar: calendar)
         if key != day {
             day = key
@@ -108,7 +114,7 @@ public struct UsageLedger: Codable, Equatable, Sendable {
 
     public func used(_ action: MeteredAction) -> Int { counts[action] ?? 0 }
 
-    public mutating func record(_ action: MeteredAction, at date: Date, calendar: Calendar = .current) {
+    public mutating func record(_ action: MeteredAction, at date: Date, calendar: Calendar = UsageLedger.utc) {
         roll(to: date, calendar: calendar)
         counts[action, default: 0] += 1
     }
@@ -136,7 +142,7 @@ public struct EntitlementResolver: Sendable {
 
     public func has(_ feature: Feature) -> Bool { plan.features.contains(feature) }
 
-    public func check(_ action: MeteredAction, feature: Feature, ledger: UsageLedger, now: Date, calendar: Calendar = .current) -> AccessDecision {
+    public func check(_ action: MeteredAction, feature: Feature, ledger: UsageLedger, now: Date, calendar: Calendar = UsageLedger.utc) -> AccessDecision {
         guard has(feature) else { return .featureLocked(feature) }
         var ledger = ledger
         ledger.roll(to: now, calendar: calendar)
