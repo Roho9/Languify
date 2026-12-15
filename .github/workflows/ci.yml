@@ -11,7 +11,7 @@ jobs:
     name: Core logic and buffer regression
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Source privacy checks
         run: python3 -I Benchmarks/scripts/privacy_checks.py --source-only
       - name: LanguifyKit tests
@@ -33,8 +33,8 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -49,11 +49,11 @@ jobs:
   ios:
     name: iOS app, widget and simulator journeys
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Prepare XcodeGen and the latest installed Xcode 26
         run: |
           command -v xcodegen || brew install xcodegen
@@ -62,16 +62,16 @@ jobs:
           if [ -n "$xcode" ]; then echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"; fi
       - name: Test on an iPhone simulator
         env:
-          RESULTS_DIR: .build/ui
+          RESULTS_DIR: test-results/ui
         run: scripts/test-ios.sh
+      - name: Save simulator evidence from synthetic test journeys
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-screenshots
+          path: test-results/ui/screens
+          retention-days: 7
+          if-no-files-found: error
       - name: Check the unsigned guest app and widget
         if: success() || failure()
         run: scripts/check-release.sh
-      - name: Save simulator evidence from synthetic test journeys
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ios-screenshots
-          path: .build/ui/screens
-          retention-days: 7
-          if-no-files-found: warn

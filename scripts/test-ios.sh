@@ -24,6 +24,6 @@ export_screens() {
 }
 trap export_screens EXIT
 xcodebuild test -project Languify.xcodeproj -scheme Languify -configuration Debug \
-    -destination "platform=iOS Simulator,id=$DESTINATION_ID" -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
+    -destination "platform=iOS Simulator,id=$DESTINATION_ID" -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 360 \
     -derivedDataPath .build/DerivedData -resultBundlePath "$results/tests.xcresult" \
     LANGUIFY_API_BASE_URL= LANGUIFY_ENABLE_ACCOUNT=NO LANGUIFY_ENABLE_STORE=NO

@@ -18,10 +18,19 @@ struct OnboardingFlow: View {
         @Bindable var prefs = services.preferences
         VStack(spacing: 0) {
             if step != .welcome {
-                ProgressView(value: Double(step.rawValue), total: Double(Step.allCases.count - 1))
-                    .padding(.horizontal, 24)
-                    .padding(.top, 8)
-                    .accessibilityLabel("Step \(step.rawValue) of \(Step.allCases.count - 1)")
+                let total = Step.allCases.count - 1
+                HStack(spacing: 12) {
+                    Text("Step \(step.rawValue) of \(total)")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .layoutPriority(1)
+                    ProgressView(value: Double(step.rawValue), total: Double(total))
+                        .accessibilityHidden(true)
+                }
+                .padding(.horizontal, DesignTokens.pageInset)
+                .frame(minHeight: 44)
+                .accessibilityElement(children: .combine)
             }
             ScrollView {
                 Group {
