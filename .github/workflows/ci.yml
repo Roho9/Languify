@@ -42,3 +42,30 @@ jobs:
       - run: npm run typecheck
       - run: npm run typecheck:bench
       - run: npm test
+
+  ios:
+    name: iOS app, widget and simulator journeys
+    runs-on: macos-26
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare XcodeGen and the latest installed Xcode 26
+        run: |
+          command -v xcodegen || brew install xcodegen
+          xcodegen version
+          xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | grep -iv beta | sort -V | tail -1)
+          if [ -n "$xcode" ]; then echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"; fi
+      - name: Test on an iPhone simulator
+        env:
+          RESULTS_DIR: .build/ui
+        run: scripts/test-ios.sh
+      - name: Save simulator evidence from synthetic test journeys
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-screenshots
+          path: .build/ui/screens
+          retention-days: 7
+          if-no-files-found: warn
