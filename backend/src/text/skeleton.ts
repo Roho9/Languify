@@ -9,7 +9,26 @@ const CONS: Record<string, string> = {
   "க": "k", "ங": "ng", "ச": "s", "ஞ": "nj", "ட": "d", "ண": "n", "த": "th", "ந": "n", "ப": "p", "ம": "m",
   "ய": "y", "ர": "r", "ல": "l", "வ": "v", "ழ": "zh", "ள": "l", "ற": "r", "ன": "n", "ஜ": "j", "ஷ": "sh", "ஸ": "s", "ஹ": "h",
 };
-const VIRAMA = "்";
+// Approximate Malayalam search keys for matching learner spellings, never
+// displayed as pronunciation. Use the same doubled vowels as the Latin input.
+Object.assign(VOWELS, {
+  "അ": "a", "ആ": "aa", "ഇ": "i", "ഈ": "ee", "ഉ": "u", "ഊ": "oo", "ഋ": "ri",
+  "എ": "e", "ഏ": "ae", "ഐ": "ai", "ഒ": "o", "ഓ": "oa", "ഔ": "au",
+});
+Object.assign(SIGNS, {
+  "ാ": "aa", "ി": "i", "ീ": "ee", "ു": "u", "ൂ": "oo", "ൃ": "ri", "െ": "e", "േ": "ae",
+  "ൈ": "ai", "ൊ": "o", "ോ": "oa", "ൌ": "au", "ൗ": "au",
+});
+Object.assign(CONS, {
+  "ക": "k", "ഖ": "kh", "ഗ": "g", "ഘ": "gh", "ങ": "ng", "ച": "ch", "ഛ": "ch", "ജ": "j",
+  "ഝ": "jh", "ഞ": "nj", "ട": "t", "ഠ": "th", "ഡ": "d", "ഢ": "dh", "ണ": "n", "ത": "th",
+  "ഥ": "th", "ദ": "d", "ധ": "dh", "ന": "n", "പ": "p", "ഫ": "ph", "ബ": "b", "ഭ": "bh",
+  "മ": "m", "യ": "y", "ര": "r", "റ": "r", "ല": "l", "ള": "l", "ഴ": "zh", "വ": "v",
+  "ശ": "sh", "ഷ": "sh", "സ": "s", "ഹ": "h",
+});
+const FINAL: Record<string, string> = {
+  "ം": "m", "ഃ": "h", "ൺ": "n", "ൻ": "n", "ർ": "r", "ൽ": "l", "ൾ": "l", "ൿ": "k",
+};
 
 export function romanize(text: string): string {
   const t = text.normalize("NFC").replaceAll("ற்ற", "ட்ர").replaceAll("ன்ற", "ன்ட்ர");
@@ -18,10 +37,16 @@ export function romanize(text: string): string {
   for (let i = 0; i < chars.length; i++) {
     const c = chars[i], n = chars[i + 1] ?? "";
     if (CONS[c]) {
-      if (n === VIRAMA) { out += CONS[c]; i++; }
+      if (n === "்" || n === "്") {
+        out += CONS[c];
+        // A terminal Malayalam virama is often rendered with a short u.
+        if (n === "്" && !/\p{Script=Malayalam}/u.test(chars[i + 2] ?? "")) out += "u";
+        i++;
+      }
       else if (SIGNS[n]) { out += CONS[c] + SIGNS[n]; i++; }
       else out += CONS[c] + "a";
     } else if (VOWELS[c]) out += VOWELS[c];
+    else if (FINAL[c]) out += FINAL[c];
     else if (c === "ஃ") out += "h";
     else out += c;
   }
@@ -36,7 +61,7 @@ const SINGLE: Record<string, string> = { g: "k", d: "t", b: "p", j: "s", c: "s",
 
 export function skeleton(text: string): string {
   let s = text.toLowerCase();
-  if (/[஀-௿]/.test(s)) s = romanize(s);
+  if (/[஀-௿ഀ-ൿ]/.test(s)) s = romanize(s);
   s = s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z\s]/g, " ");
   for (const [a, b] of MULTI) s = s.replaceAll(a, b);
   s = [...s].map((c) => SINGLE[c] ?? c).join("");

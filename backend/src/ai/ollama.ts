@@ -10,7 +10,7 @@ import {
   type SuggestionsRequest,
   type TutorRequest,
 } from "../schemas.js";
-import { AIProviderError, type LanguageAI } from "./provider.js";
+import { AIProviderError, validateScripts, type LanguageAI } from "./provider.js";
 import {
   EXPLAIN_SYSTEM,
   LESSON_SYSTEM,
@@ -49,19 +49,19 @@ export class OllamaLanguageAI implements LanguageAI {
     const result = await this.call(EXPLAIN_SYSTEM, explainUserTurn(req), Explanation, req.detail_level === "detailed" ? 1_400 : 800);
     const problem = checkExplanation(result);
     if (problem) throw new AIProviderError(`explanation failed validation: ${problem}`, "invalid_output");
-    return result;
+    return validateScripts(result, req.language);
   }
 
-  tutorTurn(req: TutorRequest): Promise<TutorResponse> {
-    return this.call(TUTOR_SYSTEM, tutorUserTurn(req), TutorResponse, 600);
+  async tutorTurn(req: TutorRequest): Promise<TutorResponse> {
+    return validateScripts(await this.call(TUTOR_SYSTEM, tutorUserTurn(req), TutorResponse, 600), req.language);
   }
 
-  suggestions(req: SuggestionsRequest): Promise<z.infer<typeof SuggestionsResponse>> {
-    return this.call(SUGGESTIONS_SYSTEM, suggestionsUserTurn(req), SuggestionsResponse, 1_500);
+  async suggestions(req: SuggestionsRequest): Promise<z.infer<typeof SuggestionsResponse>> {
+    return validateScripts(await this.call(SUGGESTIONS_SYSTEM, suggestionsUserTurn(req), SuggestionsResponse, 1_500), req.language);
   }
 
-  lesson(req: LessonRequest): Promise<Lesson> {
-    return this.call(LESSON_SYSTEM, lessonUserTurn(req), Lesson, 2_000);
+  async lesson(req: LessonRequest): Promise<Lesson> {
+    return validateScripts(await this.call(LESSON_SYSTEM, lessonUserTurn(req), Lesson, 2_000), req.language);
   }
 
   /**

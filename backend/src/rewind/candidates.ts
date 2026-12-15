@@ -44,6 +44,8 @@ export function findCandidates(req: Pick<ExplainRequest, "sounds_like" | "transc
     const spans: string[] = [...words];
     for (let i = 0; i + 1 < words.length; i++) spans.push(`${words[i]} ${words[i + 1]}`);
     for (const surface of spans) {
+      // Four alternatives plus the question must fit the clarification contract.
+      if (surface.length > 64) continue;
       const key = skeleton(surface).replace(/ /g, "");
       if (key.length < 2) continue;
       const s = Math.min(...queries.map((q) => score(q, key)));
@@ -51,7 +53,7 @@ export function findCandidates(req: Pick<ExplainRequest, "sounds_like" | "transc
       // Candidates are distinct when spelled differently. The phonetic key
       // merges t/d/th etc. for tolerant matching, which would conflate
       // genuinely different words (kadai "shop" vs kathai "story").
-      const id = surface.toLowerCase().replace(/[^a-z ]/g, "");
+      const id = surface.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M} ]/gu, "");
       const existing = best.get(id);
       if (!existing || s < existing.score) best.set(id, { surface: surface.replace(/[.,?!]/g, ""), key, utterance, score: s });
     }

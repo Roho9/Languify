@@ -23,3 +23,24 @@ export class AIProviderError extends Error {
     super(message);
   }
 }
+
+/**
+ * An absent script is preferable to a guessed one. Mixed Latin terms are
+ * fine, but a claimed native rendering has to contain a letter of that
+ * language. Apply the same check to nested examples, replies and corrections.
+ */
+export function validateScripts<T>(value: T, language: "ta" | "ml"): T {
+  const expected = language === "ta" ? /(?=\p{L})\p{Script=Tamil}/u : /(?=\p{L})\p{Script=Malayalam}/u;
+  const other = language === "ta" ? /\p{Script=Malayalam}/u : /\p{Script=Tamil}/u;
+  function visit(node: unknown) {
+    if (!node || typeof node !== "object") return;
+    for (const [field, item] of Object.entries(node)) {
+      if (field === "native_script" && typeof item === "string" && item.trim() && (!expected.test(item) || other.test(item))) {
+        throw new AIProviderError("invalid native script", "invalid_output");
+      }
+      visit(item);
+    }
+  }
+  visit(value);
+  return value;
+}

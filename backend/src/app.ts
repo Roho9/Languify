@@ -1,3 +1,4 @@
+import { PROMPT_VERSION } from "./ai/prompts.js";
 import { timingSafeEqual } from "node:crypto";
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import rateLimit from "@fastify/rate-limit";
@@ -239,12 +240,12 @@ export async function buildApp(deps: AppDeps) {
       // before any model call, so they cost no quota and no model time.
       if (retrieval?.kind === "ambiguous") {
         const { explanation, path } = await explainWithRetrieval(deps.ai, body, retrieval);
-        req.log.info({ ms: Date.now() - started, status: explanation.status, path, lang: body.language }, "explain");
+        req.log.info({ ms: Date.now() - started, status: explanation.status, path, lang: body.language, prompt: PROMPT_VERSION }, "explain");
         return explanation;
       }
       return metered(req, reply, "rewind_question", "live_rewind", async () => {
         const { explanation, path } = await explainWithRetrieval(deps.ai, body, retrieval);
-        req.log.info({ ms: Date.now() - started, status: explanation.status, path, lang: body.language }, "explain");
+        req.log.info({ ms: Date.now() - started, status: explanation.status, path, lang: body.language, prompt: PROMPT_VERSION }, "explain");
         return explanation;
       }, (answer) => answer.status !== "needs_clarification");
     });
