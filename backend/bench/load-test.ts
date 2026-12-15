@@ -11,6 +11,7 @@ import { spawn } from "node:child_process";
 import { execSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+// Load workers mint synthetic JWTs in a separate process. Excludes session lookup cost.
 import { TokenService } from "../src/auth/tokens.js";
 import { buildCases, root, toRequest } from "./cases.js";
 
@@ -46,7 +47,7 @@ const port: number = await new Promise((resolve) => {
   });
 });
 const url = `http://127.0.0.1:${port}/v1/rewind/explain`;
-const tokens = new TokenService(secret);
+const tokens = new TokenService(secret, { activate() {}, active: () => true });
 const requests = buildCases().filter((c) => c.kind === "sounds_like").map((c) => JSON.stringify(toRequest(c)));
 
 interface Sample { stage: number; start: number; ms: number; status: number; error?: string }

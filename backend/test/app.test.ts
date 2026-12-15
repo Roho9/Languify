@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from "vitest";
+import { describe, expect, it, beforeEach, vi } from "vitest";
 import { buildApp } from "../src/app.js";
 import { AppleIdentityVerifier, TokenService } from "../src/auth/tokens.js";
 import { AIProviderError, type LanguageAI } from "../src/ai/provider.js";
@@ -98,7 +98,7 @@ describe("Languify API", () => {
     store = new InMemoryUsageStore();
     app = await buildApp({
       ai,
-      tokens: new TokenService(SECRET),
+      tokens: new TokenService(SECRET, store),
       apple: new AppleIdentityVerifier("app.languify.Languify", async () => {
         throw new Error("no network in tests");
       }),
@@ -122,7 +122,7 @@ describe("Languify API", () => {
 
   it("rejects missing and forged tokens", async () => {
     expect((await app.inject({ method: "POST", url: "/v1/rewind/explain", payload: explainBody() })).statusCode).toBe(401);
-    const forged = await new TokenService("another-secret-another-secret-12345").issue(`install:${INSTALL}`);
+    const forged = await new TokenService("another-secret-another-secret-12345", store).issue(`install:${INSTALL}`);
     const res = await app.inject({ method: "POST", url: "/v1/rewind/explain", headers: { authorization: `Bearer ${forged.token}` }, payload: explainBody() });
     expect(res.statusCode).toBe(401);
   });
@@ -152,6 +152,28 @@ describe("Languify API", () => {
     expect(res.json().resets_at).toMatch(/T00:00:00Z$/);
     const usage = await app.inject({ method: "GET", url: "/v1/usage", headers: auth() });
     expect(usage.json().used.rewind_question).toBe(10);
+  });
+
+  it("admits at most the remaining quota across simultaneous outstanding calls", async () => {
+    let release!: () => void;
+    const wait = new Promise<void>((resolve) => { release = resolve; });
+    const explain = ai.explain.bind(ai);
+    ai.explain = async (req) => {
+      const reply = await explain(req);
+      await wait;
+      return reply;
+    };
+    const post = () => app.inject({ method: "POST", url: "/v1/rewind/explain", headers: auth(), payload: explainBody() });
+    const requests = Array.from({ length: 10 }, () => post().then((r) => r.statusCode));
+    try {
+      await vi.waitFor(() => expect(ai.explainCalls).toHaveLength(10));
+      expect((await post()).statusCode).toBe(402);
+      expect((await app.inject({ method: "GET", url: "/v1/usage", headers: auth() })).json().used).toEqual({});
+    } finally {
+      release();
+    }
+    expect(await Promise.all(requests)).toEqual(Array(10).fill(200));
+    expect((await app.inject({ method: "GET", url: "/v1/usage", headers: auth() })).json().used).toEqual({ rewind_question: 10 });
   });
 
   it("locks premium features on free and unlocks after verified purchase", async () => {
@@ -190,7 +212,7 @@ describe("Languify API", () => {
     const { ConcurrencyLimiter } = await import("../src/ai/limiter.js");
     const busy = await buildApp({
       ai: { ...ai, explain: () => new Promise((r) => setTimeout(() => r(ai.explain(explainBody() as never)), 200)) } as never,
-      tokens: new TokenService(SECRET),
+      tokens: new TokenService(SECRET, store),
       apple: new AppleIdentityVerifier("app.languify.Languify", async () => { throw new Error("no network"); }),
       store,
       catalog: DEFAULT_CATALOG,
@@ -214,18 +236,31 @@ describe("Languify API", () => {
     expect(res.statusCode).toBe(401);
   });
 
+  it("rejects old tokens after deletion, including after re-registering the same install", async () => {
+    const old = auth();
+    expect((await app.inject({ method: "DELETE", url: "/v1/account", headers: old })).statusCode).toBe(204);
+    const fresh = await app.inject({ method: "POST", url: "/v1/auth/install", payload: { install_id: INSTALL } });
+    token = fresh.json().token;
+    expect(auth()).not.toEqual(old);
+    expect((await app.inject({ method: "POST", url: "/v1/rewind/explain", headers: old, payload: explainBody() })).statusCode).toBe(401);
+    expect((await app.inject({ method: "DELETE", url: "/v1/account", headers: old })).statusCode).toBe(204);
+    expect((await app.inject({ method: "GET", url: "/v1/usage", headers: auth() })).statusCode).toBe(200);
+  });
+
   it("deletes all server-side data for the account", async () => {
     await app.inject({ method: "POST", url: "/v1/rewind/explain", headers: auth(), payload: explainBody() });
     expect((await app.inject({ method: "DELETE", url: "/v1/account", headers: auth() })).statusCode).toBe(204);
     const usage = await app.inject({ method: "GET", url: "/v1/usage", headers: auth() });
-    expect(usage.json().used).toEqual({});
+    expect(usage.statusCode).toBe(401);
+    expect(await store.get(`install:${INSTALL.toLowerCase()}`, new Date().toISOString().slice(0, 10))).toEqual({});
+    expect((await app.inject({ method: "DELETE", url: "/v1/account", headers: auth() })).statusCode).toBe(204);
   });
 });
 
 describe("guest to account migration", () => {
   it("moves usage and entitlement to the signed-in subject", async () => {
     const store = new InMemoryUsageStore();
-    await store.increment("install:a", "2026-10-21", "rewind_question");
+    store.settle(store.reserve("install:a", "2026-10-21", "rewind_question", 10)!, true);
     await store.setEntitlement("install:a", { tier: "premium", expiresAt: null });
     await store.merge("install:a", "apple:u1", "2026-10-21");
     expect(await store.get("apple:u1", "2026-10-21")).toEqual({ rewind_question: 1 });

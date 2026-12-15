@@ -8,6 +8,7 @@ import { buildApp } from "../src/app.js";
 import { createLanguageAI } from "../src/ai/factory.js";
 import { ConcurrencyLimiter } from "../src/ai/limiter.js";
 import type { LanguageAI } from "../src/ai/provider.js";
+// Load workers mint synthetic JWTs in a separate process. Excludes session lookup cost.
 import { AppleIdentityVerifier, TokenService } from "../src/auth/tokens.js";
 import { loadConfig } from "../src/config.js";
 import { DEFAULT_CATALOG, type PlanCatalog } from "../src/quota/plans.js";
@@ -48,7 +49,7 @@ const limiter = limit > 0 ? new ConcurrencyLimiter(limit, Number(env.LIMIT_QUEUE
 
 const app = await buildApp({
   ai,
-  tokens: new TokenService(secret),
+  tokens: new TokenService(secret, { activate() {}, active: () => true }),
   apple: new AppleIdentityVerifier("app.languify.Languify", async () => { throw new Error("unused"); }),
   store: new InMemoryUsageStore(),
   catalog,

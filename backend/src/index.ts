@@ -5,18 +5,24 @@ import { AppleIdentityVerifier, TokenService } from "./auth/tokens.js";
 import { loadConfig } from "./config.js";
 import { AppStoreTransactionVerifier } from "./entitlements.js";
 import { loadCatalog } from "./quota/plans.js";
-import { InMemoryUsageStore } from "./quota/store.js";
+import { SQLiteUsageStore } from "./quota/store.js";
 
 const config = loadConfig();
 const catalog = loadCatalog(process.env.LANGUIFY_PLAN_CATALOG_JSON);
 
 const ai = createLanguageAI(config);
 
+process.umask(0o077);
+const store = new SQLiteUsageStore(config.LANGUIFY_DB_PATH);
+store.sweep();
+
 const app = await buildApp({
   ai,
-  tokens: new TokenService(config.LANGUIFY_TOKEN_SECRET),
+  tokens: new TokenService(config.LANGUIFY_TOKEN_SECRET, store),
   apple: new AppleIdentityVerifier(config.APPLE_BUNDLE_ID),
-  store: new InMemoryUsageStore(),
+  store,
+  ingressSecret: config.LANGUIFY_INGRESS_SECRET,
+  guestOnly: config.APP_STORE_ENVIRONMENT === "Production",
   catalog,
   transactions: new AppStoreTransactionVerifier(catalog, {
     rootCertsDir: config.APPLE_ROOT_CERTS_DIR,
@@ -28,5 +34,19 @@ const app = await buildApp({
   aiLimiter: config.AI_MAX_CONCURRENCY > 0 ? new ConcurrencyLimiter(config.AI_MAX_CONCURRENCY, config.AI_MAX_QUEUE, config.AI_MAX_QUEUE_WAIT_MS) : undefined,
 });
 
+const sweep = setInterval(() => {
+  try { store.sweep(); } catch { app.log.error("database cleanup failed"); }
+}, 3_600_000).unref();
+app.addHook("onClose", async () => {
+  clearInterval(sweep);
+  store.close();
+});
+for (const sig of ["SIGINT", "SIGTERM"]) process.once(sig, () => {
+  app.close().catch(() => {
+    app.log.error("graceful shutdown failed");
+    process.exitCode = 1;
+  });
+});
+
 await app.listen({ port: config.PORT, host: config.HOST });
-app.log.info(`AI provider: ${config.AI_PROVIDER} (${config.AI_PROVIDER === "ollama" ? config.OLLAMA_MODEL : config.ANTHROPIC_MODEL})`);
+app.log.info({ provider: config.AI_PROVIDER, guestOnly: config.APP_STORE_ENVIRONMENT === "Production" }, "backend ready");
