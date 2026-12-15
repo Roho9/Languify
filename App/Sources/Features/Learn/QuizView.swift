@@ -11,6 +11,8 @@ struct QuizView: View {
     @State private var picked: Int?
     @State private var correct = 0
     @State private var built = false
+    @State private var usesStarters = false
+    @State private var played = false
 
     var body: some View {
         Group {
@@ -22,7 +24,7 @@ struct QuizView: View {
                 ContentUnavailableView {
                     Label("\(correct) of \(questions.count) correct", systemImage: "checkmark.seal")
                 } description: {
-                    Text("Missed words will come up sooner in your flashcards.")
+                    Text(usesStarters ? "Try saying one of these words in a sentence." : "Review missed words in your flashcards.")
                 } actions: {
                     Button("Another quiz") { build(force: true) }.buttonStyle(.borderedProminent)
                 }
@@ -33,6 +35,8 @@ struct QuizView: View {
         .navigationTitle("Quiz")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { build(force: false) }
+        .onChange(of: services.preferences.language) { build(force: true) }
+        .onDisappear { services.delivery.stop() }
     }
 
     private func build(force: Bool) {
@@ -41,7 +45,12 @@ struct QuizView: View {
         let cards = entries.filter { $0.languageCode == language.rawValue }.map(\.studyCard)
         var rng = SystemRandomNumberGenerator()
         questions = QuizGenerator().makeQuiz(from: cards, count: 8, includeListening: services.delivery.hasVoice(for: language), using: &rng)
+        usesStarters = questions.isEmpty
+        if usesStarters {
+            questions = QuizGenerator().makeQuiz(from: StarterWords.cards(for: language), count: 5, includeListening: services.delivery.hasVoice(for: language), using: &rng)
+        }
         index = 0
+        played = false
         correct = 0
         picked = nil
         built = true
@@ -51,10 +60,13 @@ struct QuizView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 ProgressView(value: Double(index), total: Double(questions.count))
+                    .accessibilityLabel("Quiz progress")
+                Text(usesStarters ? "Everyday starter words" : "From your journal").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Text(q.prompt).font(.title2.weight(.semibold))
                 if let audio = q.audioText {
                     Button {
                         services.delivery.pronounce(audio, language: services.preferences.language)
+                        played = true
                     } label: {
                         Label("Play", systemImage: "speaker.wave.2.fill")
                     }
@@ -87,9 +99,11 @@ struct QuizView: View {
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
+                    .disabled(q.audioText != nil && !played)
                 }
                 if picked != nil {
                     Button("Next") {
+                        played = false
                         picked = nil
                         index += 1
                     }
