@@ -142,6 +142,32 @@ struct ListeningStateMachineTests {
         #expect(m.handle(.stopped) == .idle)
     }
 
+    @Test func stoppedPermissionRequestCannotStartCapture() {
+        var m = ListeningStateMachine(state: .requestingPermission)
+        m.handle(.stopRequested)
+        m.handle(.stopped)
+        #expect(m.handle(.permissionGranted) == nil)
+        #expect(!m.state.isCapturing)
+    }
+
+    @Test func userPauseDuringExplanationSurvivesLateCallbacks() {
+        var m = ListeningStateMachine(state: .processing)
+        #expect(m.handle(.pauseRequested) == .paused)
+        m.handle(.processingEnded)
+        m.handle(.interruptionBegan(.mediaServicesReset))
+        m.handle(.interruptionEnded)
+        #expect(m.state == .paused)
+    }
+
+    @Test func interruptedSessionCanBePausedOrExplicitlyResumed() {
+        var m = ListeningStateMachine(state: .interrupted(.systemAudio))
+        #expect(m.handle(.pauseRequested) == .paused)
+        #expect(m.handle(.interruptionEnded) == nil)
+        #expect(m.state == .paused)
+        let state = ListeningSessionState.interrupted(.systemAudio)
+        #expect(ListeningStateMachine.transition(from: state, on: .resumeRequested) == .starting)
+    }
+
     @Test func permissionDenied() {
         var m = ListeningStateMachine()
         m.handle(.startRequested)
