@@ -1,47 +1,34 @@
 # AI service selection
 
-## Speech recognition
+## Speech and synthesis
 
-| Option | Tamil / Malayalam | Where it runs | Notes |
+Use Apple’s on-device SpeechAnalyzer when the target locale and installed assets are available. Check model status at runtime. Historical Mac results for synthetic Tamil and English do not establish iPhone support or accuracy. Test Malayalam, mixed-language speech, dialects and voice availability on real devices. Use the offline learning path when speech assets are unavailable. No remote speech recognition or speech synthesis fallback is authorized.
+
+## Contextual explanations
+
+Ollama with Gemma 3 is the local development default. The Claude adapter uses the Anthropic SDK with an explicitly configured model, structured output, bounded timeout and no automatic model retries. The static prompt can use ephemeral prompt caching. Both providers validate model responses and reject malformed content. Valid structure cannot guarantee correct meaning.
+
+**Provider decision remains open.** Test hosted alternatives only with a founder-approved spend cap and data terms. [Anthropic API retention](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data) describes default deletion within 30 days with contractual, policy, service and legal exceptions. Verify the organization’s actual arrangement before enabling real text, including whether zero retention is available. A local model only keeps text on the developer machine when Ollama actually runs there. Audio stays on the phone. See [deployment costs](PRODUCTION_DEPLOYMENT.md).
+
+## Bilingual diagnostic, 2026-12-15
+
+[Raw pilot runs](../Results/Raw/bilingual/) use eight invented text examples per model, four per language, including code-switching, polite address and a requested word absent from the transcript. One local run per model, no native-speaker scoring. Timings are wall-clock medians across all attempts including errors and clarifications. Both runs precede the latest validators.
+
+| Model | Median | Outcomes | Observed concern |
 |---|---|---|---|
-| Apple `SFSpeechRecognizer` (legacy) | No | Device / Apple | Not usable: neither locale is supported (checked on this machine). |
-| Apple `SpeechTranscriber` (iOS 26 `SpeechAnalyzer`) | Yes (`ta-IN`, `ml-IN`) | **Device** | Chosen as the default. Free, private, fast (about 0.5 s per sentence on Apple silicon), real per-token confidence and alternatives. Output is romanised. Needs a one-time model download. Not available in the Simulator. |
-| Apple `DictationTranscriber` | No | Device | Not usable. |
-| Cloud ASR (for example Google Chirp, Sarvam, Azure, Whisper-family) | Varies | Cloud | Not integrated. Would require uploading audio, which conflicts with the privacy model. Kept as a documented provider slot (`SpeechTranscribing` protocol) to be used only if the device benchmark shows unacceptable accuracy, and only with separate, explicit consent to upload audio. |
+| Gemma 3 12B | 12.98 s | 6 answered, 1 clarification, 1 error | Spoken summaries for Tamil and Malayalam hunger examples contradicted the card glosses. |
+| Gemma 3 27B | 18.43 s | 6 answered, 1 clarification, 1 uncertain | Malayalam *vishappundu* received an apparently confident “beneficial” interpretation in a meal context. |
+| Claude | Unmeasured | SDK test doubles only | Credentials, approved budget and a live comparison are outstanding. |
 
-Decision: on-device first. The `SpeechTranscribing` protocol lets a cloud provider be added without touching the pipeline.
+These examples motivated narrow abstention checks and consistent word-card playback. The guards detect specific contradictions, without establishing general accuracy. The [historical pilot](benchmarks/PerformanceBaselines.md) used different inputs. Offline replay of 98 archived Tamil responses admitted 94 and rejected 4 on script checks. Replay cannot measure current model quality.
 
-## Language understanding
+Run from `backend/` with already installed local models. Record new results separately with model digest, Git SHA and prompt version.
 
-The explanation step needs contextual translation, native-script rendering from romanised input, transliteration, register and cultural notes, structured JSON, and good judgement about ambiguity. The backend uses **Claude (`claude-opus-5-5`)** through the official `@anthropic-ai/sdk`:
-
-- Structured outputs (`output_config.format` with a Zod schema) make every response schema-valid; server and client then apply semantic checks (status consistency, native script in the right Unicode block, content limits).
-- Effort is configurable per route: `low` for Live Rewind (latency-sensitive), `medium` for lessons. Model and effort are environment variables, so they can be tuned from measurements without an app release.
-- Server-side refusal fallbacks (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`) are enabled, so a rare classifier false positive on ordinary conversation is retried server-side instead of failing.
-- The static system prompts are marked for prompt caching.
-- Provider swap: everything goes through the `LanguageAI` interface in `backend/src/ai/provider.ts`.
-
-A free alternative, **Gemma 3 served locally by Ollama** (`AI_PROVIDER=ollama`, the default for development), uses the same prompts, schemas and validation. Ollama enforces the JSON schema during generation, so answers are always well-formed; quality on Tamil and Malayalam should be compared with Claude in the benchmark below. Apple's on-device Foundation Models were checked on 2026-10-21 and support 24 languages, not including Tamil, Malayalam or Hindi, so they cannot do this job.
-
-Privacy and retention: Anthropic's API does not train on customer inputs under its commercial terms. Request zero data retention for the production organisation before launch.
-
-### Local model measurements (2026-10-22, Apple M5 Pro, 48 GB)
-
-Same three questions on a real on-device Tamil transcript (`npm run smoke`):
-
-| Model | Time per answer | Quality |
-|---|---|---|
-| `gemma3:12b` | 17 to 22 s | Not acceptable: often left native script empty, one wrong meaning ("because I finished" for mudinjathum), and suggested replies that aren't real Tamil |
-| `gemma3:27b`, first prompt | 24 to 38 s | Good meanings, but verbose and assumed the speaker's gender |
-| `gemma3:27b`, current prompt | 16 to 19 s | Correct meanings, natural replies (நேரா வர்றீங்களா?, "Are you coming straight home?"), no gender assumption. Pronunciation hints are sometimes off (for example "vaa-NUM" for வேணும்) |
-
-Generation runs at about 16 tokens per second, so answer length drives latency. Conclusion: `gemma3:27b` is good enough to develop and test with; 16 to 19 s is too slow for comfortable Siri use. Malayalam has not been tested yet with either model.
-
-## Text to speech
-
-- English explanations: iOS voices (`en-IN`), on device.
-- Tamil words: iOS ships a Tamil voice (verified on macOS as "Vani"). Device check pending.
-- Malayalam words: no Malayalam voice was found on macOS. If the device also lacks one, add a cloud TTS provider behind the backend (candidates with `ml-IN` neural voices include Google Cloud TTS and Azure). Until then the app labels playback as approximate and encourages hearing the word from family.
+```sh
+node --import tsx bench/bilingual.ts gemma3:12b
+node --import tsx bench/bilingual.ts gemma3:27b
+node --import tsx bench/replay-contracts.ts
+```
 
 ## Benchmark plan (required before launch)
 
@@ -52,8 +39,8 @@ Measure per clip:
 1. Recognition: word error rate on a hand-romanised reference (normalise spelling variants with `PronunciationScorer.normalize`), and target-word hit rate (is the word the learner asked about present in the transcript?).
 2. Explanation: two bilingual reviewers grade correctness of meaning in context (0 to 2), script correctness, transliteration readability, and whether ambiguity was handled (asked vs guessed).
 3. Latency: transcription ms and explanation ms (the app already logs both per question, without content).
-4. Cost per answered question from `usage` in the API responses.
+4. Measure total billed tokens and spend from provider reporting divided by answered questions. The app usage endpoint counts actions, not tokens.
 
 Acceptance bar before a public release: target-word hit rate of at least 80% and meaning correctness of at least 90% on answered questions, with a clarification rather than a wrong answer for the remainder.
 
-`backend/scripts/smoke-explain.ts` exercises the live model on a real on-device Tamil transcript and is the starting point for the explanation half of this benchmark.
+`backend/scripts/smoke-explain.ts` exercises the live model on on-device recognition of synthetic Tamil speech and is the starting point for the explanation half of this benchmark.
