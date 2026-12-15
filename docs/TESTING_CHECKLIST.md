@@ -1,6 +1,6 @@
 # Real-device validation checklist
 
-Automated tests cover logic, the rewind pipeline with test doubles, the backend and UI journeys in the Simulator. Everything below needs real hardware and **has not been performed yet**. Record device, iOS version, AirPods model, result and notes for each row. Do not mark a row passed without running it.
+Logic tests, simulated rewind responses and UI test definitions do not establish device behavior. Everything below needs real hardware and **has not been performed yet**. Record device, iOS version, AirPods model, result and notes for each row. Do not mark a row passed without running it.
 
 Device: ______ iOS: ______ AirPods: ______ Build: ______ Date: ______
 
@@ -8,45 +8,52 @@ Device: ______ iOS: ______ AirPods: ______ Build: ______ Date: ______
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| A1 | Start Listening in the app | Orange mic indicator, Live Activity, waveform moves with speech | |
+| A1 | Prepare an installed language model, tap Start Listening and confirm agreement | After permission only, orange mic indicator and real input. Check Live Activity when enabled | |
 | A2 | Speak for 3 minutes with a 60 s window, then ask "What was just said?" | Answer covers only the last minute | |
 | A3 | Start, lock the phone for 2 minutes while someone talks, unlock, ask | Speech from the locked period is answered | |
 | A4 | Stop, then ask from the app | "Not listening"; buffer gauge gone | |
 | A5 | Change window 60 to 30 s during a session | Gauge caps at 30 s, capture continues | |
 | A6 | Background the app, open another app for 5 minutes | Session continues (indicator stays) | |
 | A7 | Revoke mic permission in Settings mid-session, return | Session fails cleanly with an explanation | |
-| A8 | Memory in Xcode gauges over a 30 minute session | Flat; no growth beyond about 4 MB for audio | |
+| A8 | Memory in Xcode gauges over a 30 minute session | Record idle, capture, recognition peak and post-stop footprint. Only the largest ring sample storage is 3.84 MB | |
 | A9 | Battery over a 60 minute session (Settings, Battery) | Record % used | |
+| A10 | Cancel participant alert, then test Stop during permission prompt and grant late | No capture, late reply ignored |
+| A11 | Deny mic, retry after enabling in Settings, then change windows on Profile | Recoverable status and matching buffer duration |
+| A12 | Stop during ASR, connection setup, AI response and clarification | No new upload after stop, stale response, spoken answer or saved entry |
+| A13 | Disable AI during ASR, change language and delete while a request is running | No stale upload or journal repopulation. Recheck after relaunch |
+| A14 | Enable suggestions and try normal Stop, widget Stop and Stop and suggest words | Only explicit suggestion action sends final text. No audio payload. Stop ends capture immediately |
+| A15 | Leave speaking practice during prompt, capture or recognition. Also let the 20 second timer expire | No recording outside the practice screen, delayed result or automatic Live Rewind start |
 
 ## B. Siri
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| B1 | Locked, app not running: "Siri, start Languify" | Live Activity appears, Siri confirms | |
+| B1 | Locked, app not running: "Siri, start Languify" | Unlock and open Rewind. No mic before in-app confirmation | |
 | B2 | "Siri, stop Languify" | Live Activity ends, buffer cleared | |
-| B3 | During a session someone says a sentence with an unusual word; "Siri, ask Languify what that word meant" | Siri speaks the meaning; word saved | |
+| B3 | During a session someone says a sentence with an unusual word; "Siri, ask Languify what that word meant" | Local unlock required. In private modes check Rewind for result. Repeat in Spoken mode and check autosave preference | |
 | B4 | Same for "what that sentence meant" and "how to respond" | Correct kind of answer | |
-| B5 | Two unfamiliar words in a row, ask about "that word" | Siri asks which; answering continues in the same exchange | |
+| B5 | Two unfamiliar words in a row, ask about "that word" | In Spoken mode check clarification and expiry. In private modes no options spoken | |
 | B6 | After B3, keep talking for 30 s, then ask from the app | Capture resumed after Siri (record whether it did) | |
 | B7 | Measure time from end of the Siri phrase to the start of the answer | Record seconds; note transcription and explanation ms from Console logs (`app.languify` rewind) | |
-| B8 | Live Activities disabled for Languify, then "Siri, start Languify" | Clear failure message, no silent recording | |
+| B8 | Live Activities disabled for Languify, then "Siri, start Languify" | Opens Rewind, no recording. Check visible in-app status if started manually | |
 
 ## C. AirPods and routing
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| C1 | Adaptive mode, AirPods in, ask in app | Answer spoken only in AirPods | |
+| C1 | Adaptive mode, AirPods in, ask before and after confirming output | Silent before confirmation. Verify only AirPods afterward | |
 | C2 | Check Control Center route during a session with AirPods | Input stays iPhone microphone; output AirPods | |
 | C3 | Remove both AirPods while an answer is being spoken | Speech stops; nothing plays from the speaker | |
 | C4 | Adaptive mode, no headphones | Answer shown on screen only | |
 | C5 | Spoken mode, no headphones | Answer through the speaker | |
-| C6 | Bluetooth disconnect and reconnect mid-session | Session continues | |
+| C6 | Bluetooth disconnect and reconnect mid-session | Confirmation expires. Check route and microphone before resuming | |
+| C7 | Car, Bluetooth speaker, USB and mirrored routes | No automatic private answers without a confirmed single headphone output |
 
 ## D. Speech models and languages
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| D1 | Download ta-IN, ml-IN, en-IN models in onboarding | Progress shown, all Ready | |
+| D1 | Download ta-IN, ml-IN, en-IN models in onboarding | Record each installed, unavailable or unsupported locale. Missing primary model blocks capture | |
 | D2 | Malayalam family conversation, ask about a word | Plausible romanised transcript, correct explanation | |
 | D3 | Tamil-English code-switched sentence | English kept, Tamil expression explained | |
 | D4 | Airplane mode, ask a question | Transcript shown, offline message, retry works when back online | |
@@ -58,8 +65,10 @@ Device: ______ iOS: ______ AirPods: ______ Build: ______ Date: ______
 | # | Step | Expected | Result |
 |---|---|---|---|
 | E1 | Incoming phone call during a session | State "Mic in use by iOS"; questions about earlier speech still work | |
-| E2 | Call ends | Capture resumes (or stays interrupted with a clear status) | |
+| E2 | Call ends | Resume if allowed or display Paused with Resume control | |
 | E3 | Start a voice memo during a session | Interruption handled, no crash | |
+| E4 | Use Settings developer Reset Media Services during listening and pause | Cleared session, microphone off, fresh consent needed |
+| E5 | Pause while an answer is being generated | No capture until explicitly resumed. Check activity and answer privacy |
 
 ## F. Accounts, sync, purchases (paid team)
 
