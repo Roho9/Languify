@@ -1,6 +1,7 @@
 import Foundation
 import LanguifyKit
 import Testing
+import Synchronization
 @testable import Languify
 
 // TEST DOUBLES. Used only by the unit tests in this target.
@@ -34,13 +35,32 @@ nonisolated struct FixedToken: AuthTokenProviding {
 
 /// Intercepts URLSession requests and replies with a scripted response.
 nonisolated final class StubURLProtocol: URLProtocol {
-    nonisolated(unsafe) static var handler: ((URLRequest) -> (Int, Data))?
-    nonisolated(unsafe) static var lastBody: Data?
+    typealias Handler = @Sendable (URLRequest) -> (Int, Data)
+
+    private nonisolated struct State: Sendable {
+        var handler: Handler?
+        var lastBody: Data?
+        var requestCount = 0
+    }
+
+    // URLProtocol loads on private queues. Keep observations synchronized
+    // even when a single test starts several requests concurrently.
+    private static let state = Mutex(State())
+    static var handler: Handler? {
+        get { state.withLock { $0.handler } }
+        set { state.withLock { $0 = State(handler: newValue) } }
+    }
+    static var lastBody: Data? {
+        get { state.withLock { $0.lastBody } }
+        set { state.withLock { $0.lastBody = newValue } }
+    }
+    static var requestCount: Int { state.withLock { $0.requestCount } }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
+        Self.state.withLock { $0.requestCount += 1 }
         if let stream = request.httpBodyStream {
             stream.open()
             var data = Data()
@@ -108,7 +128,7 @@ struct RewindHarness {
     private let _container: Any
 }
 
-enum Fixtures {
+nonisolated enum Fixtures {
     static let malayalamSegments = [
         TranscriptSegment(text: "avanu bhayankara madi aanu", start: 0, end: 2.2, confidence: 0.82, alternatives: []),
     ]

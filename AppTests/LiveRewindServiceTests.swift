@@ -63,12 +63,11 @@ struct LiveRewindServiceTests {
     }
 
     @Test func silenceNeverReachesTheCloud() async {
-        var called = false
-        StubURLProtocol.handler = { _ in called = true; return (200, Fixtures.explanationJSON()) }
+        StubURLProtocol.handler = { _ in (200, Fixtures.explanationJSON()) }
         let h = RewindHarness(transcriber: transcriber())
         h.audio.audio = AudioSnapshot(samples: Array(repeating: 0, count: 16_000 * 5), sampleRate: 16_000)
         #expect(await h.service.ask(RewindQuery(question: "q", kind: .word, speakAnswer: false)) == .noSpeech)
-        #expect(!called)
+        #expect(StubURLProtocol.requestCount == 0)
     }
 
     @Test func emptyTranscriptIsNoSpeech() async {
@@ -77,15 +76,14 @@ struct LiveRewindServiceTests {
     }
 
     @Test func withoutConsentOnlyTranscribes() async {
-        var called = false
-        StubURLProtocol.handler = { _ in called = true; return (200, Fixtures.explanationJSON()) }
+        StubURLProtocol.handler = { _ in (200, Fixtures.explanationJSON()) }
         let h = RewindHarness(transcriber: transcriber(), consent: false)
         let outcome = await h.service.ask(RewindQuery(question: "q", kind: .word, speakAnswer: false))
         guard case .needsCloudConsent(let transcript) = outcome else {
             Issue.record("Expected consent prompt"); return
         }
         #expect(transcript.primaryText == "avanu bhayankara madi aanu")
-        #expect(!called)
+        #expect(StubURLProtocol.requestCount == 0)
     }
 
     @Test func missingSpeechModelIsReported() async {
@@ -198,14 +196,13 @@ struct LiveRewindServiceTests {
     }
 
     @Test func localQuotaBlocksBeforeTheRequest() async {
-        var called = false
-        StubURLProtocol.handler = { _ in called = true; return (200, Fixtures.explanationJSON()) }
+        StubURLProtocol.handler = { _ in (200, Fixtures.explanationJSON()) }
         let h = RewindHarness(transcriber: transcriber())
         for _ in 0..<10 { h.preferences.ledger.record(.rewindQuestion, at: Date()) }
         guard case .quotaExceeded = await h.service.ask(RewindQuery(question: "q", kind: .word, speakAnswer: false)) else {
             Issue.record("Expected quota"); return
         }
-        #expect(!called)
+        #expect(StubURLProtocol.requestCount == 0)
     }
 
     @Test func offlineKeepsTranscriptForRetry() async {
