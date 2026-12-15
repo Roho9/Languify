@@ -75,6 +75,7 @@ export class OllamaLanguageAI implements LanguageAI {
     try {
       response = await this.fetchImpl(new URL("/api/chat", this.options.baseUrl), {
         method: "POST",
+        redirect: "error",
         headers: { "content-type": "application/json" },
         signal: AbortSignal.timeout(this.options.timeoutMs),
         body: JSON.stringify({
@@ -111,6 +112,7 @@ export class OllamaLanguageAI implements LanguageAI {
       content = JSON.parse(body.message?.content ?? "");
     } catch (error) {
       if (error instanceof AIProviderError) throw error;
+      if (error instanceof DOMException && ["TimeoutError", "AbortError"].includes(error.name)) throw new AIProviderError("ollama timeout", "timeout");
       throw new AIProviderError("ollama returned invalid JSON", "invalid_output");
     }
     const parsed = schema.safeParse(content);

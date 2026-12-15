@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import rateLimit from "@fastify/rate-limit";
 import { z } from "zod";
@@ -24,9 +25,13 @@ export interface AppDeps {
   logStream?: NodeJS.WritableStream;
   /** Phonetic candidate retrieval before the model (default on). */
   phoneticRetrieval?: boolean;
-  /** Requests per minute per token. Default 60. Raised only by load tests. */
+  /** Requests per minute per subject. Default 60. Raised only by load tests. */
   rateLimitPerMinute?: number;
   now?: () => Date;
+  /** Private gateway must authenticate the installation before forwarding. */
+  ingressSecret?: string;
+  /** Public release gates pending Apple revocation and transaction binding. */
+  guestOnly?: boolean;
 }
 
 /** ISO 8601 without milliseconds, which Foundation's `.iso8601` strategy requires. */
@@ -49,14 +54,49 @@ export async function buildApp(deps: AppDeps) {
   const app = Fastify({
     logger: deps.logLevel === "silent" ? false : { level: deps.logLevel ?? "info", redact: ["req.headers.authorization"], ...(deps.logStream ? { stream: deps.logStream } : {}) },
     bodyLimit: 256 * 1024,
+    requestTimeout: 15_000,
+    logController: new Fastify.LogController({ disableRequestLogging: true }),
+    requestIdHeader: false,
+    trustProxy: deps.ingressSecret ? (_ip, hop) => hop === 0 : false,
+  });
+
+  // Avoid framework URL/error logging. Raw URLs, parser diagnostics and
+  // client-supplied request IDs can all contain private text.
+  app.setNotFoundHandler((_req, reply) => reply.code(404).send({ error: "not_found" }));
+  app.setErrorHandler((error, req, reply) => {
+    const code = (error as { statusCode?: number }).statusCode;
+    if (code === 429) return reply.code(429).send({ error: "rate_limited" });
+    if (code && code >= 400 && code < 500) return reply.code(code).send({ error: "invalid_request" });
+    req.log.error("internal request error");
+    return reply.code(500).send({ error: "internal" });
+  });
+  app.addHook("onRequest", async (req, reply) => {
+    reply.header("cache-control", "no-store");
+    if (deps.ingressSecret && req.routeOptions.url !== "/healthz") {
+      const supplied = Buffer.from(String(req.headers["x-languify-ingress"] ?? ""));
+      const expected = Buffer.from(deps.ingressSecret);
+      if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
+        return reply.code(401).send({ error: "unauthorized" });
+      }
+    }
+  });
+  app.addHook("onResponse", async (req, reply) => {
+    req.log.info({ route: req.routeOptions.url ?? "unknown", status: reply.statusCode, ms: Math.round(reply.elapsedTime) }, "response");
   });
 
   await app.register(rateLimit, {
     global: true,
     max: deps.rateLimitPerMinute ?? 60,
     timeWindow: "1 minute",
-    // Keyed by bearer token when present so one device cannot exhaust a shared IP.
-    keyGenerator: (req) => req.headers.authorization ?? req.ip,
+    // Authenticate private routes before rate limiting. All tokens for a
+    // subject share one bucket. Unauthenticated requests use the source IP.
+    hook: "preHandler",
+    keyGenerator: (req) => req.subject ?? req.ip,
+  });
+
+  // Keep invalid or missing tokens subject to an IP cap before JWT work.
+  const boundaryLimit = app.createRateLimit({
+    keyGenerator: (req) => req.ip, max: (deps.rateLimitPerMinute ?? 60) * 3, timeWindow: "1 minute",
   });
 
   // ---- helpers
@@ -64,9 +104,13 @@ export async function buildApp(deps: AppDeps) {
   async function authenticate(req: FastifyRequest, reply: FastifyReply) {
     const header = req.headers.authorization ?? "";
     const token = header.startsWith("Bearer ") ? header.slice(7) : "";
-    const subject = token ? await deps.tokens.verify(token) : null;
-    if (!subject) return reply.code(401).send({ error: "unauthorized" });
-    req.subject = subject;
+    const session = token ? await deps.tokens.inspect(token) : null;
+    if (!session) return reply.code(401).send({ error: "unauthorized" });
+    if (!session.active) {
+      if (req.method === "DELETE" && req.routeOptions.url === "/v1/account") return reply.code(204).send();
+      return reply.code(401).send({ error: "unauthorized" });
+    }
+    req.subject = session.subject;
   }
 
   async function tierOf(subject: Subject): Promise<Tier> {
@@ -76,35 +120,40 @@ export async function buildApp(deps: AppDeps) {
     return ent.tier;
   }
 
-  /**
-   * Checks plan feature + daily quota. Usage is recorded separately, only
-   * after the AI call succeeds, so failures never cost the learner a question.
-   */
-  async function meter(req: FastifyRequest, reply: FastifyReply, action: MeteredAction, feature: Feature): Promise<boolean> {
+  /** Reserve against the UTC day of admission, even if the call crosses
+   * midnight. Roll back on validation, overload, timeout or provider error. */
+  async function metered<T>(req: FastifyRequest, reply: FastifyReply, action: MeteredAction, feature: Feature,
+                            task: () => Promise<T>, billable: (result: T) => boolean = () => true) {
     const subject = req.subject!;
     const plan = deps.catalog.plans[await tierOf(subject)];
     const limit = plan.daily_limits[action] ?? 0;
-    if (!plan.features.includes(feature) || limit <= 0) {
-      reply.code(403).send({ error: "feature_locked", feature });
-      return false;
+    if (!plan.features.includes(feature) || limit <= 0) return reply.code(403).send({ error: "feature_locked", feature });
+    const admitted = now();
+    const reservation = deps.store.reserve(subject, utcDay(admitted), action, limit);
+    if (!reservation) {
+      return reply.code(402).send({ error: "quota_exceeded", action, limit, resets_at: iso(nextUtcMidnight(admitted)) });
     }
-    const day = utcDay(now());
-    const used = (await deps.store.get(subject, day))[action] ?? 0;
-    if (used >= limit) {
-      reply.code(402).send({ error: "quota_exceeded", action, limit, resets_at: iso(nextUtcMidnight(now())) });
-      return false;
+    let charge = false;
+    try {
+      const result = await limited(async () => {
+        // A queued call may have been deleted before a model slot opened.
+        if (req.raw.socket.destroyed || !(await deps.tokens.verify(req.headers.authorization!.slice(7)))) return null;
+        return task();
+      });
+      if (result === null) return reply.code(401).send({ error: "unauthorized" });
+      charge = billable(result);
+      return result;
+    } catch (error) {
+      return aiFailure(error, reply, req);
+    } finally {
+      deps.store.settle(reservation, charge);
     }
-    return true;
-  }
-
-  async function consume(req: FastifyRequest, action: MeteredAction) {
-    await deps.store.increment(req.subject!, utcDay(now()), action);
   }
 
   function parse<T extends z.ZodType>(schema: T, body: unknown, reply: FastifyReply): z.infer<T> | null {
     const result = schema.safeParse(body);
     if (!result.success) {
-      reply.code(400).send({ error: "invalid_request", issues: result.error.issues.slice(0, 5).map((i) => ({ path: i.path.join("."), message: i.message })) });
+      reply.code(400).send({ error: "invalid_request" });
       return null;
     }
     return result.data;
@@ -131,15 +180,18 @@ export async function buildApp(deps: AppDeps) {
 
   // ---- public routes
 
-  app.get("/healthz", async () => ({ ok: true }));
+  app.get("/healthz", { config: { rateLimit: false } }, async () => ({ ok: true }));
 
   app.get("/v1/config", async () => deps.catalog);
 
   // Issues a guest token for an app install. Strictly rate limited per IP.
-  // Production hardening: require an App Attest assertion here (see docs/BACKEND.md).
+  // Hosted requests require the gateway to vouch for this specific ID.
   app.post("/v1/auth/install", { config: { rateLimit: { max: 10, timeWindow: "1 hour", keyGenerator: (req: FastifyRequest) => req.ip } } }, async (req, reply) => {
     const body = parse(z.object({ install_id: z.uuid() }), req.body, reply);
     if (!body) return;
+    if (deps.ingressSecret && req.headers["x-languify-verified-install"] !== body.install_id.toLowerCase()) {
+      return reply.code(401).send({ error: "unauthorized" });
+    }
     const { token, expiresAt } = await deps.tokens.issue(`install:${body.install_id.toLowerCase()}`, now());
     return { token, expires_at: iso(expiresAt), user_id: null };
   });
@@ -147,13 +199,21 @@ export async function buildApp(deps: AppDeps) {
   // ---- authenticated routes
 
   app.register(async (scoped) => {
-    scoped.addHook("preHandler", authenticate);
+    scoped.addHook("onRequest", async (req, reply) => {
+      const usage = await boundaryLimit(req);
+      if (!usage.isAllowed && usage.isExceeded) {
+        return reply.code(429).header("retry-after", String(usage.ttlInSeconds)).send({ error: "rate_limited" });
+      }
+    });
+    scoped.addHook("preValidation", authenticate);
 
     scoped.post("/v1/auth/apple", async (req, reply) => {
+      if (deps.guestOnly) return reply.code(403).send({ error: "feature_locked" });
       const body = parse(z.object({ identity_token: z.string().min(10).max(4_096) }), req.body, reply);
       if (!body) return;
       const appleSub = await deps.apple.verify(body.identity_token);
       if (!appleSub) return reply.code(401).send({ error: "invalid_identity_token" });
+      if (!(await deps.tokens.verify(req.headers.authorization!.slice(7)))) return reply.code(401).send({ error: "unauthorized" });
       const userSubject: Subject = `apple:${appleSub}`;
       if (req.subject!.startsWith("install:")) await deps.store.merge(req.subject!, userSubject, utcDay(now()));
       const { token, expiresAt } = await deps.tokens.issue(userSubject, now());
@@ -182,61 +242,37 @@ export async function buildApp(deps: AppDeps) {
         req.log.info({ ms: Date.now() - started, status: explanation.status, path, lang: body.language }, "explain");
         return explanation;
       }
-      if (!(await meter(req, reply, "rewind_question", "live_rewind"))) return;
-      try {
-        const { explanation, path } = await limited(() => explainWithRetrieval(deps.ai, body, retrieval));
-        await consume(req, "rewind_question");
-        // Latency only. Never log transcript or answer content.
+      return metered(req, reply, "rewind_question", "live_rewind", async () => {
+        const { explanation, path } = await explainWithRetrieval(deps.ai, body, retrieval);
         req.log.info({ ms: Date.now() - started, status: explanation.status, path, lang: body.language }, "explain");
         return explanation;
-      } catch (error) {
-        return aiFailure(error, reply, req);
-      }
+      }, (answer) => answer.status !== "needs_clarification");
     });
 
     scoped.post("/v1/tutor/turn", async (req, reply) => {
       const body = parse(TutorRequest, req.body, reply);
       if (!body) return;
-      if (!(await meter(req, reply, "tutor_turn", "conversation_practice"))) return;
-      try {
-        const turn = await limited(() => deps.ai.tutorTurn(body));
-        await consume(req, "tutor_turn");
-        return turn;
-      } catch (error) {
-        return aiFailure(error, reply, req);
-      }
+      return metered(req, reply, "tutor_turn", "conversation_practice", () => deps.ai.tutorTurn(body));
     });
 
     scoped.post("/v1/suggestions", async (req, reply) => {
       const body = parse(SuggestionsRequest, req.body, reply);
       if (!body) return;
-      if (!(await meter(req, reply, "lesson_generation", "proactive_suggestions"))) return;
-      try {
-        const suggestions = await limited(() => deps.ai.suggestions(body));
-        await consume(req, "lesson_generation");
-        return suggestions;
-      } catch (error) {
-        return aiFailure(error, reply, req);
-      }
+      return metered(req, reply, "lesson_generation", "proactive_suggestions", () => deps.ai.suggestions(body));
     });
 
     scoped.post("/v1/lessons", async (req, reply) => {
       const body = parse(LessonRequest, req.body, reply);
       if (!body) return;
-      if (!(await meter(req, reply, "lesson_generation", "personalized_lessons"))) return;
-      try {
-        const lesson = await limited(() => deps.ai.lesson(body));
-        await consume(req, "lesson_generation");
-        return lesson;
-      } catch (error) {
-        return aiFailure(error, reply, req);
-      }
+      return metered(req, reply, "lesson_generation", "personalized_lessons", () => deps.ai.lesson(body));
     });
 
     scoped.post("/v1/entitlements/verify", async (req, reply) => {
+      if (deps.guestOnly) return reply.code(403).send({ error: "feature_locked" });
       const body = parse(z.object({ signed_transactions: z.array(z.string().max(16_384)).max(20) }), req.body, reply);
       if (!body) return;
       const result = await deps.transactions.resolve(body.signed_transactions, now());
+      if (!(await deps.tokens.verify(req.headers.authorization!.slice(7)))) return reply.code(401).send({ error: "unauthorized" });
       await deps.store.setEntitlement(req.subject!, result);
       return { tier: result.tier, expires_at: result.expiresAt ? iso(result.expiresAt) : null };
     });

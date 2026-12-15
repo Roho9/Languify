@@ -1,6 +1,7 @@
 {
   "name": "backend",
   "version": "1.0.0",
+  "engines": { "node": ">=22.17.1" },
   "description": "",
   "main": "index.js",
   "scripts": {

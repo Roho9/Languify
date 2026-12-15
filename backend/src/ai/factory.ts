@@ -16,7 +16,7 @@ export function createLanguageAI(config: Config): LanguageAI {
       });
     case "claude":
       // Resolves ANTHROPIC_API_KEY (or an `ant auth login` profile) from the environment.
-      return new ClaudeLanguageAI(new Anthropic(), {
+      return new ClaudeLanguageAI(new Anthropic({ logLevel: "off", fetchOptions: { redirect: "error" } }), {
         model: config.ANTHROPIC_MODEL,
         rewindEffort: config.REWIND_EFFORT,
         tutorEffort: config.TUTOR_EFFORT,
