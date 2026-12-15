@@ -1,56 +1,27 @@
 # Languify
 
-A native iOS companion for receptive bilinguals: people who understand Tamil or Malayalam from growing up around it, but reply in English.
+Languify helps people who understand Tamil or Malayalam at home practise replying in the same language. The native iPhone app targets iOS 26.
 
-Start a listening session before a family conversation. When you hear something you don't know, ask (in the app, or "Siri, ask Languify what that word meant" with AirPods in). Languify transcribes the last few seconds **on your iPhone**, explains what was meant in context, says it privately in your ear, and saves the word with the sentence it came from. Later it turns those words into flashcards, quizzes, pronunciation practice, and conversation practice aimed at getting you to speak.
+Try **Family replies** during setup or in Learn. Explore a word from a dinner-table question, build a reply and save the word for review. This path works offline, without a microphone, account or model server.
 
-## Status
+**Live Rewind** is a device-validation candidate. Start in the app with everyone’s agreement. A rolling window keeps 30, 60 or 120 seconds in memory. On a supported iPhone, ask about recent speech to transcribe it locally. Online explanations require a configured service and permission to share text. Stop clears the window. The start shortcut opens the app for confirmation. Siri timing, screen lock, AirPods routing and both languages still require iPhone trials.
 
-Built and tested so far (2026-10-21):
+## Run locally
 
-| Suite | Result |
-|---|---|
-| `LanguifyKit` core (`swift test`) | 64 tests pass |
-| Backend (`npm test`) | 20 tests pass |
-| App unit and integration tests (Simulator) | 22 tests pass |
-| App UI journeys (Simulator) | 4 tests pass |
-| App + widget build | Succeeds, no warnings in project code |
-
-Verified on this Mac: Apple's on-device recogniser transcribes Tamil (including Tamil-English code-switching) in about half a second, with real confidence scores. Its output is romanised, so the AI layer produces native script.
-
-Verified with a free local model: the backend answered real Tamil transcripts correctly through Gemma 3 27B on Ollama (about 16 to 19 s per answer on an M5 Pro). See [docs/AI_PROVIDERS.md](docs/AI_PROVIDERS.md).
-
-**Not yet verified:** anything that needs an iPhone (microphone capture, locked-screen listening, Siri while recording, AirPods routing, on-device Malayalam accuracy), Malayalam answer quality, and Claude answer quality (no API key was available here). See [docs/FEASIBILITY.md](docs/FEASIBILITY.md) and the device checklist in [docs/TESTING_CHECKLIST.md](docs/TESTING_CHECKLIST.md).
-
-## Quick start
-
-```bash
-brew install xcodegen
-cp Config/Local.xcconfig.example Config/Local.xcconfig   # team id, backend URL
-xcodegen generate && open Languify.xcodeproj
-
-brew install ollama && brew services start ollama && ollama pull gemma3:27b   # free local AI
-cd backend && npm install && cp .env.example .env && npm run dev
+```sh
+xcodegen generate
+open Languify.xcodeproj
 ```
 
-Full instructions: [docs/SETUP.md](docs/SETUP.md).
+Use Xcode 26 and an iOS 26 simulator. For real capture, use a supported, signed iPhone. See [setup](docs/SETUP.md) before enabling AI. Local Ollama is a development option. The distribution build defaults to guest use, disables sales and has no embedded production endpoint.
 
-## Documentation
+## Evidence and next steps
 
-- [Feasibility matrix](docs/FEASIBILITY.md): what iOS allows, what was verified, fallbacks
-- [Architecture](docs/ARCHITECTURE.md): modules, pipeline and state diagrams, data model
-- [Privacy](docs/PRIVACY.md): how audio and text are handled, user controls
-- [AI services](docs/AI_PROVIDERS.md): provider choices and the benchmark plan
-- [Siri commands](docs/SIRI_COMMANDS.md)
-- [Backend](docs/BACKEND.md): API, security, deployment
-- [Setup](docs/SETUP.md)
-- [Real-device checklist](docs/TESTING_CHECKLIST.md)
-- [Release checklist](docs/RELEASE_CHECKLIST.md)
-- [Roadmap and status](docs/ROADMAP.md)
-- [Benchmarks](docs/benchmarks/PerformanceBaselines.md): measured baselines, [experiment log](docs/benchmarks/ExperimentLog.md), [methodology](docs/benchmarks/BenchmarkMethodology.md), [reproduction](docs/benchmarks/Reproduction.md), [resume metrics](docs/benchmarks/ResumeMetrics.md)
+- [Current status and test evidence](docs/STATUS.md) · [Backlog](docs/MASTER_PLAN.md) · [Product requirements](docs/PRODUCT_REQUIREMENTS.md)
+- [Architecture](docs/ARCHITECTURE.md) · [Decisions](docs/ARCHITECTURE_DECISIONS.md) · [Design](docs/DESIGN.md) · [Ownership](docs/AGENT_COORDINATION.md)
+- [Feasibility](docs/FEASIBILITY.md) · [Siri](docs/SIRI_COMMANDS.md) · [Device matrix](docs/DEVICE_VALIDATION.md)
+- [Privacy](docs/PRIVACY.md) · [Security review](docs/SECURITY_REVIEW.md) · [AI evaluation](docs/AI_PROVIDERS.md)
+- [Backend](docs/BACKEND.md) · [Deployment and cost](docs/PRODUCTION_DEPLOYMENT.md) · [Benchmarks](docs/benchmarks/Reproduction.md)
+- [App Store materials](docs/APP_STORE_RELEASE.md) · [Release checklist](docs/RELEASE_CHECKLIST.md) · [Engineering instructions](AGENTS.md)
 
-## Stack
-
-Swift 6, SwiftUI with Liquid Glass (iOS 26), SwiftData, `SpeechAnalyzer`, AVFoundation, App Intents, ActivityKit, StoreKit 2, Sign in with Apple, CloudKit. Backend: TypeScript, Fastify, Zod, App Store Server Library, and a swappable AI provider: Gemma 3 via Ollama (free, local, default) or Claude via the Anthropic SDK.
-
-The minimum iOS version is 26.0 because Tamil and Malayalam on-device transcription only exists in iOS 26's `SpeechAnalyzer`.
+This branch has no signed release candidate, TestFlight upload or App Store submission.

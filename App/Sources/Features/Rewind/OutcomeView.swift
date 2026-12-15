@@ -13,7 +13,7 @@ struct OutcomeView: View {
     var body: some View {
         switch outcome {
         case .answered(let answer):
-            ExplanationCard(answer: answer, onRefine: onRefine, onAsk: onAsk)
+            ExplanationCard(answer: answer, onRefine: onRefine, onAsk: onAsk).id(answer.id)
 
         case .needsClarification(let prompt, let query):
             Card {
@@ -56,21 +56,30 @@ struct OutcomeView: View {
             Card {
                 Label("Transcribed on your iPhone", systemImage: "iphone").font(.headline)
                 TranscriptPreview(transcript: transcript)
-                Text("To explain it, Languify sends this text (never audio) to its AI service. Languify doesn't store it, and it isn't used to train AI models.")
-                    .font(.footnote).foregroundStyle(.secondary)
-                Button("Allow and explain") {
-                    services.preferences.preferences.cloudProcessingConsent = true
-                    onAsk(RewindQuery(question: RewindQuestionKind.gist.defaultQuestion, kind: .auto, transcript: transcript))
+                if AppConfiguration.apiBaseURL == nil {
+                    Text("AI explanations are unavailable in this build. Your transcript stays here until you stop.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                } else if let query = services.rewind.latestQuery {
+                    Text(AppConfiguration.aiDisclosure)
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Text("Confirm everyone agrees to share this text. This enables AI for future questions until you turn it off in Privacy.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Button("Everyone agrees. Enable AI and explain") {
+                        var retry = query
+                        retry.transcript = transcript
+                        services.preferences.preferences.cloudProcessingConsent = true
+                        onAsk(retry)
+                    }
+                    .primaryAction()
                 }
-                .primaryAction()
             }
 
         case .quotaExceeded(let resetsAt):
             Card {
                 Label("You've used today's free questions", systemImage: "hourglass").font(.headline)
-                Text(resetsAt.map { "More free questions \($0.relativeDescription)." } ?? "Free questions reset tomorrow.")
+                Text(resetsAt.map { "More free questions \($0.relativeDescription)." } ?? "The daily limit resets at midnight UTC.")
                     .font(.subheadline).foregroundStyle(.secondary)
-                Button("See Premium", action: onUpgrade).primaryAction()
+                if AppConfiguration.storeEnabled { Button("See Premium", action: onUpgrade).primaryAction() }
             }
 
         case .failed(let message, let transcript, let retryable):
@@ -80,9 +89,11 @@ struct OutcomeView: View {
                 if let transcript {
                     TranscriptPreview(transcript: transcript)
                 }
-                if retryable {
+                if retryable, let query = services.rewind.latestQuery {
                     Button("Try again") {
-                        onAsk(RewindQuery(question: RewindQuestionKind.gist.defaultQuestion, kind: .auto, transcript: transcript))
+                        var retry = query
+                        retry.transcript = transcript
+                        onAsk(retry)
                     }
                     .secondaryAction()
                 }
@@ -111,7 +122,7 @@ struct TranscriptPreview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("What Languify heard").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            ForEach(Array(transcript.primary.suffix(4).enumerated()), id: \.offset) { _, segment in
+            ForEach(Array(transcript.primary.enumerated()), id: \.offset) { _, segment in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(segment.text).font(.callout)
                     if let c = segment.confidence, c < 0.6 {
@@ -119,6 +130,13 @@ struct TranscriptPreview: View {
                             .font(.caption)
                             .foregroundStyle(.orange)
                             .accessibilityLabel("Unclear audio")
+                    }
+                }
+            }
+            if !transcript.english.isEmpty {
+                DisclosureGroup("English transcription") {
+                    ForEach(Array(transcript.english.enumerated()), id: \.offset) { _, segment in
+                        Text(segment.text).font(.callout)
                     }
                 }
             }
@@ -134,7 +152,7 @@ struct ExplanationCard: View {
     let onRefine: (AskDraft) -> Void
     let onAsk: (RewindQuery) -> Void
     @Environment(AppServices.self) private var services
-    @State private var savedUncertain = false
+    @State private var savedManually = false
 
     var body: some View {
         let e = answer.explanation
@@ -178,13 +196,12 @@ struct ExplanationCard: View {
             }
 
             HStack(spacing: 16) {
-                if !answer.savedEntryIDs.isEmpty || savedUncertain {
+                if !answer.savedEntryIDs.isEmpty || savedManually {
                     Label("Saved to journal", systemImage: "checkmark.circle.fill")
                         .font(.footnote).foregroundStyle(.green)
-                } else if e.status == .uncertain, !e.items.isEmpty {
-                    Button("Save anyway") {
-                        _ = services.rewind.saveConfirmed(answer)
-                        savedUncertain = true
+                } else if (e.status == .uncertain || e.status == .answered), !e.items.isEmpty {
+                    Button(e.status == .uncertain ? "Save anyway" : "Save") {
+                        savedManually = !services.rewind.saveConfirmed(answer).isEmpty
                     }
                     .font(.footnote)
                 }

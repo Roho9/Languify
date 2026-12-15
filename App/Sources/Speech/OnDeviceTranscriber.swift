@@ -26,13 +26,13 @@ protocol SpeechTranscribing: Sendable {
 }
 
 /// On-device transcription with Apple's `SpeechAnalyzer` / `SpeechTranscriber`
-/// (iOS 26). Verified during feasibility testing to support ta-IN and ml-IN.
-/// Audio never leaves the device in this step. Note that the Tamil and
-/// Malayalam models emit romanised text rather than native script.
+/// (iOS 26). Device and model support must be established at runtime.
+/// Audio stays local. The returned script can vary across locales and devices.
 nonisolated struct OnDeviceTranscriber: SpeechTranscribing {
     func transcribe(_ snapshot: AudioSnapshot, localeIdentifier: String) async throws -> [TranscriptSegment] {
         guard !snapshot.isEmpty else { return [] }
-        guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: localeIdentifier)) else {
+        try Task.checkCancellation()
+        guard SpeechTranscriber.isAvailable, let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: localeIdentifier)) else {
             throw TranscriptionError.localeUnsupported(localeIdentifier)
         }
         let transcriber = SpeechTranscriber(
@@ -47,6 +47,7 @@ nonisolated struct OnDeviceTranscriber: SpeechTranscribing {
         guard let analyzerFormat = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else {
             throw TranscriptionError.audioFormatUnavailable
         }
+        try Task.checkCancellation()
         let pcm = try Self.makeBuffer(snapshot, format: analyzerFormat)
         let analyzer = SpeechAnalyzer(modules: [transcriber])
 
@@ -76,12 +77,19 @@ nonisolated struct OnDeviceTranscriber: SpeechTranscribing {
         continuation.finish()
 
         do {
-            if let end = try await analyzer.analyzeSequence(stream) {
-                try await analyzer.finalizeAndFinish(through: end)
-            } else {
-                await analyzer.cancelAndFinishNow()
+            return try await withTaskCancellationHandler {
+                try Task.checkCancellation()
+                if let end = try await analyzer.analyzeSequence(stream) {
+                    try await analyzer.finalizeAndFinish(through: end)
+                } else {
+                    await analyzer.cancelAndFinishNow()
+                }
+                try Task.checkCancellation()
+                return try await collector.value
+            } onCancel: {
+                collector.cancel()
+                Task { await analyzer.cancelAndFinishNow() }
             }
-            return try await collector.value
         } catch {
             collector.cancel()
             await analyzer.cancelAndFinishNow()

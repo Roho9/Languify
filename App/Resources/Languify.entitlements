@@ -15,6 +15,6 @@
 		<string>CloudKit</string>
 	</array>
 	<key>aps-environment</key>
-	<string>development</string>
+	<string>$(LANGUIFY_PUSH_ENVIRONMENT)</string>
 </dict>
 </plist>

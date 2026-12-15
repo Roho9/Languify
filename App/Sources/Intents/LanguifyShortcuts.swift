@@ -2,7 +2,7 @@ import AppIntents
 
 /// Siri phrases. iOS requires the app name in every App Shortcut phrase and
 /// matches phrases flexibly, but exact wording is decided by Siri, not us.
-/// See docs/SIRI_COMMANDS.md for the verified list and limitations.
+/// See docs/SIRI_COMMANDS.md for the list and limitations.
 struct LanguifyShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
@@ -12,7 +12,7 @@ struct LanguifyShortcuts: AppShortcutsProvider {
                 "Start listening with \(.applicationName)",
                 "Turn on \(.applicationName)",
             ],
-            shortTitle: "Start Listening",
+            shortTitle: "Open Live Rewind",
             systemImageName: "waveform"
         )
         AppShortcut(

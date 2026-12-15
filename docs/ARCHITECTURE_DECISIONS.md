@@ -1,0 +1,12 @@
+# Architecture decisions · 2026-12-15
+
+| Decision | Reason and consequence |
+|---|---|
+| ADR-01 · Keep Swift 6, SwiftUI, SwiftData, LanguifyKit, XcodeGen and Fastify | Existing modules have executable tests and established contracts. Keep sample handling independent from SwiftUI, model providers server-side and the project reproducible from source. |
+| ADR-02 · Foreground participant confirmation for every session | A previous mic grant cannot establish current participants’ agreement. Shortcuts open Rewind. A start generation fences late callbacks. Stop invalidates pending requests, resets the ring and ends the indicator. A media reset needs new user action. |
+| ADR-03 · Local recognition, explicit text sharing | SpeechAnalyzer availability is checked on the device. Unavailable models lead to offline practice. Consent is bound to endpoint and disclosure. Suggestions require a separate end action. Reject redirects. Control playback with route confirmation and suppress private Siri content. |
+| ADR-04 · Controlled journal storage | The current model already has topic fields. No schema migration is introduced. Roll back failed writes, report open failures and decline to save an unverified recognizer segment as a sentence. Enable iCloud only after opt-in. Retest migration before changing fields. |
+| ADR-05 · Preserve FSRS and add offline reply exercises | Recall grades and elapsed time adapt due dates without model fees or a continuous connection. Starter examples supply context before a journal exists. Tile matching demonstrates a model reply and is not a general grammar grade. |
+| ADR-06 · Enforce uncertainty at both ends | Synthetic bilingual runs exposed disagreement between model fields. Reject wrong scripts, ask on ambiguity, withhold narrowly identified contradictions, and derive single-word speech from the card gloss. Human review remains essential. |
+| ADR-07 · Single private API with transactional SQLite | Reserve before inference, settle against admission day and revoke sessions on deletion. One process keeps operational cost small. A trusted install verifier is mandatory for hosted use. Multi-instance service needs shared quotas, admission and rate limits. |
+| ADR-08 · Guest distribution by default | A no-charge learning core preserves utility during outages. Online usage has real cost. Consider a paid tier only after validation of cost, ownership binding, Apple account revocation, StoreKit behavior and explicit founder decisions. |

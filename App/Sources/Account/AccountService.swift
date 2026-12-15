@@ -34,6 +34,7 @@ final class AccountService {
     }
 
     func handle(_ result: Result<ASAuthorization, Error>) async {
+        guard !isWorking, AppConfiguration.accountEnabled else { return }
         switch result {
         case .failure(let error):
             if (error as? ASAuthorizationError)?.code != .canceled {
@@ -51,7 +52,7 @@ final class AccountService {
             defer { isWorking = false }
             do {
                 let token = try await api.linkApple(AppleLinkRequest(identityToken: identityToken))
-                await tokens.storeUserToken(token)
+                try await tokens.storeUserToken(token)
                 await refresh()
             } catch let error as APIError {
                 errorMessage = error.userMessage
@@ -62,7 +63,8 @@ final class AccountService {
     }
 
     func signOut() async {
-        await tokens.signOut()
+        guard !isWorking else { return }
+        if !(await tokens.signOut()) { errorMessage = "Unable to sign out. Unlock your iPhone and try again." }
         await refresh()
     }
 
@@ -72,14 +74,15 @@ final class AccountService {
         isWorking = true
         defer { isWorking = false }
         do {
-            try await api.deleteAccount()
-        } catch APIError.notConfigured {
-            // No backend in this build, so nothing server-side exists.
+            if let token = try await tokens.deletionToken() {
+                try await api.deleteAccount(using: token)
+            }
+            guard await tokens.resetIdentity() else { throw APIError.unauthorized }
         } catch {
             errorMessage = "Couldn't reach Languify to delete server data. Try again when online."
             return false
         }
-        await tokens.resetIdentity()
+        errorMessage = nil
         await refresh()
         return true
     }

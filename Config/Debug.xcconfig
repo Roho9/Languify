@@ -1,1 +1,5 @@
 #include "Shared.xcconfig"
+LANGUIFY_PUSH_ENVIRONMENT = development
+LANGUIFY_ENABLE_ACCOUNT = YES
+LANGUIFY_ENABLE_STORE = YES
+#include? "Local.xcconfig"

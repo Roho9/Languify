@@ -16,37 +16,42 @@ struct LearnView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
-                    SectionHeader(title: "From your conversations", subtitle: "Built from the \(mine.count) words you've saved.")
-                    LearnLink(title: "Flashcards", detail: due > 0 ? "\(due) ready to review" : "Nothing due. Keep listening!", symbol: "rectangle.stack", locked: false) {
+                    SectionHeader(title: "Practise in \(language.displayName)", subtitle: recommendation(due: due))
+                    LearnLink(title: "Family replies", detail: "Understand a question and build your answer", symbol: "text.bubble", locked: false) {
+                        FirstConversationView()
+                    }
+                    .accessibilityIdentifier("learn.replies")
+                    LearnLink(title: "Flashcards", detail: due > 0 ? "\(due) ready to review" : mine.isEmpty ? "Save a word in Family replies to get started" : "All caught up for now", symbol: "rectangle.stack", locked: false) {
                         FlashcardSessionView()
                     }
-                    LearnLink(title: "Quiz", detail: mine.count >= 4 ? "Meaning, recall and context questions" : "Save at least 4 words to unlock", symbol: "checklist", locked: false) {
+                    .accessibilityIdentifier("learn.flashcards")
+                    LearnLink(title: "Quiz", detail: mine.count >= 4 ? "Meaning, recall and context questions" : "Try a quiz with everyday starter words", symbol: "checklist", locked: false) {
                         QuizView()
                     }
+                    .accessibilityIdentifier("learn.quiz")
                     LearnLink(title: "Say it out loud", detail: "Pronunciation practice with on-device feedback", symbol: "mic", locked: !resolver.has(.pronunciationCoaching)) {
                         PronunciationListView()
                     }
+                    .accessibilityIdentifier("learn.pronunciation")
 
                     SectionHeader(title: "Speaking practice", subtitle: "Get comfortable replying instead of switching to English.")
                         .padding(.top, 8)
-                    gated(.conversationPractice) {
-                        LearnLink(title: "Conversation practice", detail: "Talk with an AI partner in everyday family situations", symbol: "bubble.left.and.bubble.right", locked: !resolver.has(.conversationPractice)) {
-                            ConversationScenarioList()
-                        }
-                    }
-                    gated(.personalizedLessons) {
-                        LearnLink(title: "Today's lesson", detail: "A five-minute lesson focused on your weakest skill", symbol: "sparkles", locked: !resolver.has(.personalizedLessons)) {
-                            LessonView()
-                        }
+                    if AppConfiguration.apiBaseURL != nil && (AppConfiguration.storeEnabled || resolver.has(.conversationPractice) || resolver.has(.personalizedLessons)) {
+                        onlinePractice(resolver)
+                    } else {
+                        Text("Online tutoring and AI lessons are unavailable in this build. Family replies and pronunciation practice work on this iPhone.")
+                            .font(.subheadline).foregroundStyle(.secondary)
                     }
 
                     SectionHeader(title: "Your progress").padding(.top, 8)
-                    LearnLink(title: "Skills", detail: "Estimated from practice, plus any assessment you've taken", symbol: "chart.bar", locked: false) {
+                    LearnLink(title: "Skills", detail: "Estimates from practice and a listening check", symbol: "chart.bar", locked: false) {
                         InsightsView()
                     }
-                    LearnLink(title: "Quick check", detail: "Optional 3-minute listening and speaking check", symbol: "gauge.with.dots.needle.33percent", locked: false) {
+                    .accessibilityIdentifier("learn.progress")
+                    LearnLink(title: "Quick check", detail: "Optional listening and speaking practice", symbol: "gauge.with.dots.needle.33percent", locked: false) {
                         AssessmentView()
                     }
+                    .accessibilityIdentifier("learn.check")
                 }
                 .padding(.horizontal)
                 .padding(.bottom, 32)
@@ -56,12 +61,49 @@ struct LearnView: View {
         }
     }
 
+    private func recommendation(due: Int) -> String {
+        if due > 0 {
+            return "Start with your due flashcards. Say each word before checking the answer."
+        }
+        let goals = services.preferences.preferences.goals
+        if goals.contains(.pronunciation) {
+            return "Try Say it out loud. Compare one familiar word with what your iPhone hears."
+        }
+        if goals.contains(.buildSentences) {
+            return "Build a sentence in Family replies, then try again without looking."
+        }
+        if goals.contains(.understandUncommonWords) {
+            return "Start with a quiz. Say what each word means before you look at the choices."
+        }
+        if goals.contains(.speakWithGrandparents) {
+            return "Try the visit in Family replies. Practise telling a grandparent when you’ll come."
+        }
+        if goals.contains(.culturalConversations) {
+            return "Try the dinner table in Family replies, then swap in a dish you eat at home."
+        }
+        return "Start with Family replies. Try answering a relative before you check the words."
+    }
+
+    @ViewBuilder
+    private func onlinePractice(_ resolver: EntitlementResolver) -> some View {
+        gated(.conversationPractice) {
+            LearnLink(title: "Conversation practice", detail: "Talk with an AI partner in everyday family situations", symbol: "bubble.left.and.bubble.right", locked: !resolver.has(.conversationPractice)) {
+                ConversationScenarioList()
+            }
+        }
+        gated(.personalizedLessons) {
+            LearnLink(title: "Today's lesson", detail: "Practise with starter words or share selected vocabulary", symbol: "sparkles", locked: !resolver.has(.personalizedLessons)) {
+                LessonView()
+            }
+        }
+    }
+
     /// Locked Premium items open the paywall instead of navigating.
     @ViewBuilder
     private func gated<Content: View>(_ feature: Feature, @ViewBuilder content: () -> Content) -> some View {
         if services.subscriptions.resolver.has(feature) {
             content()
-        } else {
+        } else if AppConfiguration.storeEnabled {
             Button { showPaywall = true } label: {
                 LearnRow(title: feature == .conversationPractice ? "Conversation practice" : "Today's lesson",
                          detail: "Premium", symbol: feature == .conversationPractice ? "bubble.left.and.bubble.right" : "sparkles", locked: true)

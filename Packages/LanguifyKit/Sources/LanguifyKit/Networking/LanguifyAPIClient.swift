@@ -17,7 +17,7 @@ public enum APIError: Error, Equatable, Sendable {
     public var userMessage: String {
         switch self {
         case .notConfigured: "Languify's AI service isn't configured in this build."
-        case .offline: "You're offline. Your transcript is saved on this device; try again when you're connected."
+        case .offline: "You’re offline. Reconnect and try again."
         case .timedOut: "The AI service took too long to answer. Try again."
         case .unauthorized: "Languify couldn't verify this device. Try again in a moment."
         case .quotaExceeded: "You've used today's free questions."
@@ -202,14 +202,28 @@ public struct LessonStep: Codable, Sendable, Equatable, Identifiable {
 
 /// Thin, typed client for the Languify backend. All AI provider calls go
 /// through the backend; the app never holds provider credentials.
+private final class RejectRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest) async -> URLRequest? { nil }
+}
+
 public final class LanguifyAPIClient: Sendable {
     public let baseURL: URL?
     private let session: URLSession
     private let tokens: AuthTokenProviding?
 
-    public init(baseURL: URL?, session: URLSession = .shared, tokens: AuthTokenProviding?) {
+    public init(baseURL: URL?, session: URLSession? = nil, tokens: AuthTokenProviding?) {
         self.baseURL = baseURL
-        self.session = session
+        if let session {
+            self.session = session
+        } else {
+            let config = URLSessionConfiguration.ephemeral
+            config.urlCache = nil
+            config.httpCookieStorage = nil
+            config.urlCredentialStorage = nil
+            self.session = URLSession(configuration: config)
+        }
         self.tokens = tokens
     }
 
@@ -267,8 +281,9 @@ public final class LanguifyAPIClient: Sendable {
         try await send("GET", "/v1/usage", body: Optional<Int>.none)
     }
 
-    public func deleteAccount() async throws {
-        let _: EmptyResponse = try await send("DELETE", "/v1/account", body: Optional<Int>.none)
+    public func deleteAccount(using token: String) async throws {
+        guard !token.isEmpty else { throw APIError.unauthorized }
+        let _: EmptyResponse = try await send("DELETE", "/v1/account", body: Optional<Int>.none, deletionToken: token)
     }
 
     struct EmptyResponse: Decodable {}
@@ -286,10 +301,13 @@ public final class LanguifyAPIClient: Sendable {
         body: Body?,
         authenticated: Bool = true,
         timeout: TimeInterval = 30,
-        isRetry: Bool = false
+        isRetry: Bool = false,
+        deletionToken: String? = nil
     ) async throws -> Response {
         guard let baseURL else { throw APIError.notConfigured }
-        var request = URLRequest(url: baseURL.appending(path: path))
+        try Task.checkCancellation()
+        var request = URLRequest(url: baseURL.appending(path: path), cachePolicy: .reloadIgnoringLocalCacheData)
+        request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
         request.httpMethod = method
         request.timeoutInterval = timeout
         request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -297,7 +315,10 @@ public final class LanguifyAPIClient: Sendable {
             request.httpBody = try Self.makeEncoder().encode(body)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
-        if authenticated {
+        if method == "DELETE" {
+            guard let deletionToken else { throw APIError.unauthorized }
+            request.setValue("Bearer \(deletionToken)", forHTTPHeaderField: "Authorization")
+        } else if authenticated {
             guard let tokens else { throw APIError.unauthorized }
             request.setValue("Bearer \(try await tokens.currentToken())", forHTTPHeaderField: "Authorization")
         }
@@ -305,7 +326,10 @@ public final class LanguifyAPIClient: Sendable {
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await session.data(for: request)
+            // Consent may have changed while obtaining the bearer token.
+            try Task.checkCancellation()
+            (data, response) = try await session.data(for: request, delegate: RejectRedirects())
+            try Task.checkCancellation()
         } catch let error as URLError {
             switch error.code {
             case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .cannotConnectToHost, .cannotFindHost:
@@ -320,10 +344,18 @@ public final class LanguifyAPIClient: Sendable {
 
         switch http.statusCode {
         case 200..<300:
-            if Response.self == EmptyResponse.self, data.isEmpty, let empty = EmptyResponse() as? Response { return empty }
+            if method == "DELETE" {
+                // An accepted/queued deletion is still pending. Keep the
+                // original credentials until the service confirms completion.
+                guard http.statusCode == 204, data.isEmpty, let empty = EmptyResponse() as? Response else {
+                    throw APIError.invalidResponse
+                }
+                return empty
+            }
             do { return try Self.makeDecoder().decode(Response.self, from: data) } catch { throw APIError.invalidResponse }
-        case 401 where authenticated && !isRetry:
+        case 401 where authenticated && !isRetry && method != "DELETE":
             await tokens?.invalidate()
+            try Task.checkCancellation()
             return try await send(method, path, body: body, authenticated: authenticated, timeout: timeout, isRetry: true)
         case 401:
             throw APIError.unauthorized

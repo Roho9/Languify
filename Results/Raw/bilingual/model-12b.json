@@ -1,0 +1,144 @@
+{
+  "commit": "61e1006fb3c4d8a6f6a5ccca32684352ed0fa162",
+  "model": "gemma3:12b",
+  "digest": "b92b218582c521ba287f38f1d6057dcd3c6cbff036f13cac97b5d861f5e58ec3",
+  "synthetic": true,
+  "humanReviewed": false,
+  "rows": [
+    {
+      "language": "ta",
+      "text": "enakku romba pasikkuthu saapida polaamaa",
+      "target": "pasikkuthu",
+      "spelling": "பசிக்குது",
+      "gloss": "hungry",
+      "ms": 15631,
+      "path": "model_with_phonetic_hint",
+      "status": "answered",
+      "spoken_summary": "The speaker said 'pasikkuthu', which means 'it pleases me' or 'I like it'. They were saying they really like something.",
+      "items": [
+        {
+          "native_script": "பசிக்கிறது",
+          "transliteration": "pasikkuthu",
+          "english_meaning": "to be hungry",
+          "register": "informal"
+        }
+      ]
+    },
+    {
+      "language": "ml",
+      "text": "enikku nalla vishappundu namukku kazhikkaam",
+      "target": "vishappundu",
+      "spelling": "വിശപ്പുണ്ട്",
+      "gloss": "hungry",
+      "ms": 10426,
+      "path": "model_with_phonetic_hint",
+      "status": "answered",
+      "spoken_summary": "The speaker said 'vishappundu', which means 'opportunity'. They were suggesting you should take advantage of it.",
+      "items": [
+        {
+          "native_script": "വിശപ്പ്",
+          "transliteration": "vishappu",
+          "english_meaning": "hunger",
+          "register": "informal"
+        }
+      ]
+    },
+    {
+      "language": "ta",
+      "text": "meeting mudinjathum veettukku varen",
+      "target": "mudinjathum",
+      "spelling": "முடிஞ்சதும்",
+      "gloss": "as soon as it ends",
+      "ms": 10042,
+      "path": "model_with_phonetic_hint",
+      "status": "answered",
+      "spoken_summary": "The speaker said 'mudinjathum', which means 'after finishing' or 'once it's done'.",
+      "items": [
+        {
+          "native_script": "",
+          "transliteration": "mudinjathum",
+          "english_meaning": "after finishing",
+          "register": "informal"
+        }
+      ]
+    },
+    {
+      "language": "ml",
+      "text": "meeting kazhinjaal udane veettil varaam",
+      "target": "kazhinjaal",
+      "spelling": "കഴിഞ്ഞാൽ",
+      "gloss": "when it ends",
+      "ms": 13593,
+      "path": "model_with_phonetic_hint",
+      "status": "answered",
+      "spoken_summary": "Kazhinjaal means 'after finishing' or 'once it's done'. They were talking about coming home after a meeting.",
+      "items": [
+        {
+          "native_script": "കഴിഞ്ഞാൽ",
+          "transliteration": "kazhinjaal",
+          "english_meaning": "after finishing",
+          "register": "informal"
+        }
+      ]
+    },
+    {
+      "language": "ta",
+      "text": "paatti neenga saaptingalaa",
+      "target": "neenga",
+      "spelling": "நீங்க",
+      "gloss": "you (respectful)",
+      "ms": 12367,
+      "path": "model_with_phonetic_hint",
+      "status": "answered",
+      "spoken_summary": "The speaker asked if you were eating.",
+      "items": [
+        {
+          "native_script": "நீங்கா",
+          "transliteration": "neenga",
+          "english_meaning": "you (formal)",
+          "register": "neutral"
+        }
+      ]
+    },
+    {
+      "language": "ml",
+      "text": "ammachi ningal chaaya kudicho",
+      "target": "ningal",
+      "spelling": "നിങ്ങൾ",
+      "gloss": "you (respectful)",
+      "ms": 16607,
+      "path": "model_with_phonetic_hint",
+      "status": "answered",
+      "spoken_summary": "The speaker said 'ningal', which means 'you' – specifically, it's a polite way to address someone.",
+      "items": [
+        {
+          "native_script": "നിങ്ങൾ",
+          "transliteration": "ningal",
+          "english_meaning": "you",
+          "register": "formal"
+        }
+      ]
+    },
+    {
+      "language": "ta",
+      "text": "innikki office pogala",
+      "target": "mazhai",
+      "spelling": null,
+      "gloss": "absent",
+      "ms": 26270,
+      "status": "error"
+    },
+    {
+      "language": "ml",
+      "text": "innu office poyilla",
+      "target": "mazha",
+      "spelling": null,
+      "gloss": "absent",
+      "ms": 4173,
+      "path": "model",
+      "status": "needs_clarification",
+      "spoken_summary": "The learner is asking about a word that sounded like 'mazha'. Did they mean 'inu' or 'poyilla'?",
+      "items": []
+    }
+  ]
+}

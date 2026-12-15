@@ -161,28 +161,19 @@ final class ReviewRecord {
 enum LanguifySchema {
     static let models: [any PersistentModel.Type] = [VocabularyEntry.self, ReviewRecord.self]
 
-    /// Builds the store. iCloud sync is opt-in and needs the iCloud
-    /// entitlement plus a signed-in iCloud account; if CloudKit cannot be used
-    /// the app falls back to local-only storage rather than failing.
-    static func makeContainer(syncWithICloud: Bool, inMemory: Bool = false) -> ModelContainer {
+    /// The in-memory configuration is for tests only. A local store failure
+    /// must reach the recovery screen before the learner can add a word.
+    static func open(syncWithICloud: Bool, inMemory: Bool = false) throws -> (ModelContainer, Bool) {
         let schema = Schema(models)
-        if inMemory {
-            // swiftlint:disable:next force_try
-            return try! ModelContainer(for: schema, configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
-        }
-        if syncWithICloud, FileManager.default.ubiquityIdentityToken != nil {
+        if !inMemory, syncWithICloud, FileManager.default.ubiquityIdentityToken != nil {
             do {
-                return try ModelContainer(for: schema, configurations: ModelConfiguration(cloudKitDatabase: .private(AppConfiguration.iCloudContainer)))
+                let config = ModelConfiguration(cloudKitDatabase: .private(AppConfiguration.iCloudContainer))
+                return (try ModelContainer(for: schema, configurations: config), true)
             } catch {
-                Log.data.error("CloudKit store unavailable, using local store: \(error.localizedDescription, privacy: .public)")
+                Log.data.error("CloudKit unavailable, attempting local store")
             }
         }
-        do {
-            return try ModelContainer(for: schema, configurations: ModelConfiguration(cloudKitDatabase: .none))
-        } catch {
-            Log.data.fault("Local store failed: \(error.localizedDescription, privacy: .public)")
-            // swiftlint:disable:next force_try
-            return try! ModelContainer(for: schema, configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
-        }
+        let local = ModelConfiguration(isStoredInMemoryOnly: inMemory, cloudKitDatabase: .none)
+        return (try ModelContainer(for: schema, configurations: local), false)
     }
 }

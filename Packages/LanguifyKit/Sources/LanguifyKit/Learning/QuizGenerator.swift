@@ -35,9 +35,9 @@ public struct QuizGenerator: Sendable {
         includeListening: Bool,
         using rng: inout R
     ) -> [QuizQuestion] {
-        let usable = cards.filter { !$0.transliteration.isEmpty && !$0.englishMeaning.isEmpty }
-        // Four options need at least four distinct meanings.
-        guard Set(usable.map(\.englishMeaning)).count >= 4 else { return [] }
+        guard count > 0 else { return [] }
+        let usable = cards.filter { !Self.key($0.transliteration).isEmpty && !Self.key($0.englishMeaning).isEmpty }
+        guard Set(usable.map { Self.key($0.englishMeaning) }).count >= 4 else { return [] }
 
         var questions: [QuizQuestion] = []
         for card in usable.shuffled(using: &rng).prefix(count) {
@@ -45,7 +45,7 @@ public struct QuizGenerator: Sendable {
             if let sentence = card.contextSentence, Self.blank(card.transliteration, in: sentence) != nil {
                 types.append(.contextualSelection)
             }
-            if includeListening { types.append(.listening) }
+            if includeListening && !card.nativeScript.isEmpty { types.append(.listening) }
             let type = types.randomElement(using: &rng) ?? .meaningRecognition
             if let q = makeQuestion(type: type, card: card, pool: usable, rng: &rng) {
                 questions.append(q)
@@ -55,7 +55,12 @@ public struct QuizGenerator: Sendable {
     }
 
     public func makeQuestion<R: RandomNumberGenerator>(type: QuizQuestionType, card: StudyCard, pool: [StudyCard], rng: inout R) -> QuizQuestion? {
-        let others = pool.filter { $0.id != card.id }
+        let wordKey = Self.key(card.transliteration)
+        let meaningKey = Self.key(card.englishMeaning)
+        guard !wordKey.isEmpty, !meaningKey.isEmpty else { return nil }
+        let others = pool.filter {
+            $0.id != card.id && Self.key($0.transliteration) != wordKey && Self.key($0.englishMeaning) != meaningKey
+        }
         func word(_ c: StudyCard) -> String { c.transliteration }
         let prompt: String
         let correct: String
@@ -83,7 +88,9 @@ public struct QuizGenerator: Sendable {
             distractorSource = others.map(\.englishMeaning)
         }
 
-        let distractors = Array(Set(distractorSource.filter { $0.caseInsensitiveCompare(correct) != .orderedSame }))
+        var seen = Set<String>([Self.key(correct), ""])
+        let distractors = distractorSource
+            .filter { seen.insert(Self.key($0)).inserted }
             .sorted()
             .shuffled(using: &rng)
             .prefix(3)
@@ -94,10 +101,27 @@ public struct QuizGenerator: Sendable {
         return QuizQuestion(id: UUID(), type: type, prompt: prompt, audioText: audio, options: options, correctIndex: index, cardID: card.id)
     }
 
-    /// Replaces the first case-insensitive occurrence of `word` with a blank.
+    private static func key(_ text: String) -> String {
+        text.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
+    }
+
+    /// Only blank a complete word or phrase. A repeated answer would give
+    /// away the solution, so those sentences use a different question type.
     static func blank(_ word: String, in sentence: String) -> String? {
-        guard !word.isEmpty, let range = sentence.range(of: word, options: [.caseInsensitive, .diacriticInsensitive]) else { return nil }
-        return sentence.replacingCharacters(in: range, with: "_____")
+        guard !key(word).isEmpty else { return nil }
+        func partOfWord(_ ch: Character) -> Bool { ch.isLetter || ch.isNumber || ch == "'" || ch == "’" }
+        var answer: Range<String.Index>?
+        var start = sentence.startIndex
+        while start < sentence.endIndex,
+              let range = sentence.range(of: word, options: [.caseInsensitive, .diacriticInsensitive], range: start..<sentence.endIndex) {
+            guard !range.isEmpty else { return nil }
+            start = range.upperBound
+            if range.lowerBound > sentence.startIndex && partOfWord(sentence[sentence.index(before: range.lowerBound)]) { continue }
+            if range.upperBound < sentence.endIndex && partOfWord(sentence[range.upperBound]) { continue }
+            guard answer == nil else { return nil }
+            answer = range
+        }
+        return answer.map { sentence.replacingCharacters(in: $0, with: "_____") }
     }
 }
 

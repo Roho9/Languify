@@ -1,8 +1,7 @@
 name: CI
 
-# Fast, deterministic checks only. Speech-model, local-LLM, simulator and
-# device benchmarks are run manually (see docs/benchmarks/Reproduction.md)
-# because they need assets, models or hardware CI runners do not have.
+# Synthetic simulator journeys and an unsigned Release build run on hosted Macs.
+# Speech models, local inference and physical hardware still need separate runs.
 on:
   push:
   pull_request:
@@ -12,7 +11,9 @@ jobs:
     name: Core logic and buffer regression
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - name: Source privacy checks
+        run: python3 -I Benchmarks/scripts/privacy_checks.py --source-only
       - name: LanguifyKit tests
         run: swift test
         working-directory: Packages/LanguifyKit
@@ -32,8 +33,8 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -42,3 +43,35 @@ jobs:
       - run: npm run typecheck
       - run: npm run typecheck:bench
       - run: npm test
+      - run: npm run build
+      - run: node --import tsx bench/replay-contracts.ts
+
+  ios:
+    name: iOS app, widget and simulator journeys
+    runs-on: macos-26
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: Prepare XcodeGen and the latest installed Xcode 26
+        run: |
+          command -v xcodegen || brew install xcodegen
+          xcodegen version
+          xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | grep -iv beta | sort -V | tail -1)
+          if [ -n "$xcode" ]; then echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"; fi
+      - name: Test on an iPhone simulator
+        env:
+          RESULTS_DIR: test-results/ui
+        run: scripts/test-ios.sh
+      - name: Save simulator evidence from synthetic test journeys
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-screenshots
+          path: test-results/ui/screens
+          retention-days: 7
+          if-no-files-found: error
+      - name: Check the unsigned guest app and widget
+        if: success() || failure()
+        run: scripts/check-release.sh

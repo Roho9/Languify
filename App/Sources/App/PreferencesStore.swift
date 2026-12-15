@@ -11,11 +11,32 @@ final class PreferencesStore {
         static let preferences = "languify.preferences.v1"
         static let profile = "languify.profile.v1"
         static let ledger = "languify.usage.v1"
-        static let installID = "languify.install-id"
+        static let disclosure = "languify.ai-disclosure.v2"
+    }
+
+    /// Invalidate suspended work even if the user toggles consent back on
+    /// or returns to the original language before a request finishes.
+    private(set) var privacyRevision = UUID()
+    @ObservationIgnored var onChange: ((UserPreferences, UserPreferences) -> Void)?
+
+    func invalidatePrivacyRevision() {
+        privacyRevision = UUID()
     }
 
     var preferences: UserPreferences {
-        didSet { save(preferences, Key.preferences) }
+        didSet {
+            if oldValue.language != preferences.language
+                || (oldValue.cloudProcessingConsent && !preferences.cloudProcessingConsent) {
+                invalidatePrivacyRevision()
+            }
+            if preferences.cloudProcessingConsent {
+                defaults.set(AppConfiguration.consentScope, forKey: Key.disclosure)
+            } else {
+                defaults.removeObject(forKey: Key.disclosure)
+            }
+            save(preferences, Key.preferences)
+            onChange?(oldValue, preferences)
+        }
     }
 
     var profile: LearnerProfile {
@@ -28,7 +49,14 @@ final class PreferencesStore {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        let prefs = Self.load(UserPreferences.self, Key.preferences, defaults) ?? UserPreferences()
+        var prefs = Self.load(UserPreferences.self, Key.preferences, defaults) ?? UserPreferences()
+        // Consent under the old policy or for a different processor does
+        // not cover an expanded disclosure, new provider or new server.
+        if defaults.string(forKey: Key.disclosure) != AppConfiguration.consentScope {
+            prefs.cloudProcessingConsent = false
+            prefs.proactiveSuggestions = false
+            defaults.removeObject(forKey: Key.disclosure)
+        }
         self.preferences = prefs
         self.profile = Self.load(LearnerProfile.self, Key.profile, defaults) ?? .seeded(from: prefs.selfRating)
         self.ledger = Self.load(UsageLedger.self, Key.ledger, defaults) ?? UsageLedger()

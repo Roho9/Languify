@@ -15,12 +15,14 @@ enum ReminderScheduler {
         content.body = "Review the words you heard this week."
         content.sound = .default
         let trigger = UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: hour, minute: 0), repeats: true)
-        center.removePendingNotificationRequests(withIdentifiers: [identifier])
-        try? await center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: trigger))
-        return true
+        do {
+            try await center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: trigger))
+            return true
+        } catch { return false }
     }
 
     static func disable() {
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [identifier])
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [identifier])
     }
 }

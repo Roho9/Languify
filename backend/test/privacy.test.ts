@@ -14,17 +14,18 @@ describe("privacy: server logs exclude conversation content", () => {
   async function runWithLogs(ai: LanguageAI) {
     const lines: string[] = [];
     const sink = new Writable({ write(chunk, _enc, cb) { lines.push(chunk.toString()); cb(); } });
+    const store = new InMemoryUsageStore();
     const app = await buildApp({
       ai,
-      tokens: new TokenService("privacy-test-secret-privacy-test-secret"),
+      tokens: new TokenService("privacy-test-secret-privacy-test-secret", store),
       apple: new AppleIdentityVerifier("app.languify.Languify", async () => { throw new Error("unused"); }),
-      store: new InMemoryUsageStore(),
+      store,
       catalog: DEFAULT_CATALOG,
       transactions: { resolve: async () => ({ tier: "free" as const, expiresAt: null }) },
       logLevel: "trace",
       logStream: sink,
     });
-    const { token } = await new TokenService("privacy-test-secret-privacy-test-secret").issue("install:privacy");
+    const { token } = await new TokenService("privacy-test-secret-privacy-test-secret", store).issue("install:privacy");
     await app.inject({
       method: "POST", url: "/v1/rewind/explain", headers: { authorization: `Bearer ${token}` },
       payload: {
@@ -33,6 +34,16 @@ describe("privacy: server logs exclude conversation content", () => {
         learner: { comprehension: 3, speaking: 2, reading: 1, recent_words: [] },
       },
     });
+    await app.inject({ method: "GET", url: `/v1/config?context=${SECRET_PHRASE}`, headers: { "request-id": SECRET_PHRASE } });
+    await app.inject({ method: "GET", url: `/missing/${SECRET_PHRASE}` });
+    await app.inject({
+      method: "POST", url: "/v1/rewind/explain",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      payload: `{"secret":"${SECRET_PHRASE}"`,
+    });
+    expect(lines.join("")).not.toContain(token);
+    await app.close();
+    store.close();
     sink.end();
     return lines.join("");
   }

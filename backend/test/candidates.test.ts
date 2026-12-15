@@ -76,3 +76,45 @@ describe("explain pipeline", () => {
     expect((seen[0] as any).phonetic_match).toEqual({ surface: "saappaadu", utterance: 0 });
   });
 });
+
+describe("Malayalam and Tamil native-script retrieval", () => {
+  it.each([
+    ["vishappundu", "എനിക്ക് വിശപ്പുണ്ട്", "വിശപ്പുണ്ട്"],
+    ["വിശപ്പുണ്ട്", "enikku vishappundu", "vishappundu"],
+    ["mazha", "ഇന്ന് മഴ", "മഴ"],
+    ["amma", "അമ്മ office", "അമ്മ"],
+    ["neenga", "நீங்க office", "நீங்க"],
+  ])("finds %s in %s", (spelling, text, expected) => {
+    expect(retrieve(req(spelling, text))).toMatchObject({ kind: "single", candidate: { surface: expected } });
+  });
+  it("keeps genuinely distinct native terms separate", () => {
+    expect(retrieve(req("paa", "பால்", "பாலம்"))?.kind).toBe("ambiguous");
+  });
+});
+
+describe("temporal references", () => {
+  it("asks about the preceding segment with only the aligned English context", async () => {
+    const request: ExplainRequest = {
+      ...req(null, "first", "meeting kazhinjaal", "last"), kind: "sentence", question: "What did the sentence before that one mean?",
+    };
+    request.transcript.english = [...request.transcript.primary];
+    const fail = async () => { throw new Error("unexpected call"); };
+    const ai = {
+      explain: async (r: ExplainRequest) => {
+        expect(r.transcript.primary.map((s) => s.text)).toEqual(["meeting kazhinjaal"]);
+        expect(r.transcript.english.map((s) => s.text)).toEqual(["meeting kazhinjaal"]);
+        return { status: "no_relevant_speech" as const, kind: r.kind, spoken_summary: "I missed it.",
+          heard: null, items: [], suggested_replies: [], grammar_note: null, clarification: null, alternatives: [], uncertainty_note: null };
+      },
+      tutorTurn: fail, suggestions: fail, lesson: fail,
+    };
+    expect((await explainWithRetrieval(ai, request, retrieve(request))).path).toBe("previous_utterance");
+    expect(request.transcript.primary).toHaveLength(3);
+    expect(retrieve(request, false)).toBeNull();
+  });
+  it("preserves context when the user named an anchor or a result spans several sentences", () => {
+    const multi = req(null, "first", "second. third.");
+    expect(retrieve({ ...multi, kind: "sentence", question: "Explain the previous sentence" })).toBeNull();
+    expect(retrieve({ ...req(null, "first", "last"), kind: "sentence", question: "Explain the sentence before meeting" })).toBeNull();
+  });
+});

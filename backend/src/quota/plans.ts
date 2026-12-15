@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 // Plan catalogue served to the app at GET /v1/config and used for server-side
 // enforcement. Values are configuration, so pricing and quota experiments do
 // not need an app release. Prices live in App Store Connect, never here.
@@ -61,7 +63,28 @@ export const DEFAULT_CATALOG: PlanCatalog = {
   premium_product_ids: ["app.languify.premium.monthly", "app.languify.premium.annual"],
 };
 
+const DailyLimit = z.number().int().min(0).max(10_000);
+const plan = <T extends Tier>(tier: T) => z.strictObject({
+  tier: z.literal(tier),
+  features: z.array(z.enum(ALL_FEATURES)),
+  daily_limits: z.strictObject({
+    rewind_question: DailyLimit.optional(),
+    tutor_turn: DailyLimit.optional(),
+    lesson_generation: DailyLimit.optional(),
+    pronunciation_feedback: DailyLimit.optional(),
+  }),
+});
+const Catalog = z.strictObject({
+  version: z.number().int().positive(),
+  plans: z.strictObject({ free: plan("free"), premium: plan("premium") }),
+  premium_product_ids: z.array(z.string().trim().min(1).max(255)).max(20),
+});
+
 export function loadCatalog(json?: string): PlanCatalog {
   if (!json) return DEFAULT_CATALOG;
-  return JSON.parse(json) as PlanCatalog;
+  try {
+    return Catalog.parse(JSON.parse(json));
+  } catch {
+    throw new Error("Invalid LANGUIFY_PLAN_CATALOG_JSON");
+  }
 }

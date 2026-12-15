@@ -3,3 +3,7 @@ DEVELOPMENT_TEAM = ABCDE12345
 LANGUIFY_API_BASE_URL = http:/$()/192.168.1.20:8787
 // Free personal team: drop capabilities that need a paid membership.
 // LANGUIFY_ENTITLEMENTS = App/Resources/Languify-Basic.entitlements
+
+// Match the actual processor. For Claude, specify Anthropic and the applicable policy instead.
+LANGUIFY_AI_PROVIDER = Local Ollama
+LANGUIFY_AI_RETENTION = Development only. Use invented examples.

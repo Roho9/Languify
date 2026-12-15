@@ -1,55 +1,27 @@
-# Privacy architecture
+# Languify privacy notice · draft
 
-Languify processes conversations that include other people, so privacy rules are enforced in code, not just in policy.
+This draft describes the guest build. Before publication the founder must supply the operator’s identity, support and privacy contacts, effective date, launch regions, approved provider and retention terms. Confirm the notice against real traffic, backups, iCloud behavior and any regional or age-specific obligations. Do not publish it as an approved policy.
 
-## Audio
+## Before a conversation
 
-| Rule | Where it is enforced |
-|---|---|
-| Capture only in sessions the learner explicitly starts (button or Siri) | `ListeningSessionManager.start`; there is no other code path that installs an input tap |
-| Visible status the whole time | iOS mic indicator, Live Activity / Dynamic Island, in-app status, bottom accessory on every tab |
-| At most the configured window (30, 60, 120 s), in memory | `RollingAudioBuffer` fixed capacity; the hard cap is 120 s regardless of settings |
-| Older audio is overwritten continuously | Ring buffer semantics, unit tested |
-| Erased on stop, on failure, and on cancelled starts | `buffer.clear()` zeroes every sample; called from `stop()` and capture failure paths |
-| Never written to disk, never uploaded, never in backups | The buffer is never serialised; the only thing transcribed audio becomes is text |
-| Practice recordings (pronunciation, tutor) are discarded after on-device transcription | `UtteranceRecorder` clears its own buffer in `defer` |
-| Languify's own speech is not captured | Capture is suppressed while the synthesizer speaks |
-| The learner's question is not analysed as conversation | Snapshot excludes audio after the time the question was asked |
+Explain who will hear the conversation, what the app will process and whether you plan to share text, save words or sync them. Obtain everyone’s agreement before starting, including new participants. Stop if anyone objects. Microphone permission on your phone cannot grant permission for anyone else.
 
-## Text sent to the cloud
+Live Rewind begins in the app. Check the app’s listening status and the iPhone microphone indicator. It may continue with the screen locked. Pause stops new capture and keeps recent speech available. Stop ends capture and clears the rolling window. A shortcut can open Rewind or ask about an active session. Siri has its own audio route. Use Silent in private settings. A pronunciation button plays through the current output.
 
-- Only after the learner turns on **Allow AI explanations** (off by default, explained during onboarding and in Settings). Without it, Languify still transcribes on device and shows the text, but makes no network request.
-- Only the transcript of the requested window, plus the question, a 1 to 5 self-rating, and up to 20 recently saved romanised words for context.
-- Silence or empty transcripts never trigger a request.
-- Transport is HTTPS (ATS); local networking is allowed only for development against a LAN backend.
-- The backend validates and size-limits input, never logs request bodies (only latency, status and language), and stores no transcripts. It stores per-subject daily usage counts and the subscription tier.
-- The AI provider is Anthropic's API, which does not train on API inputs under its commercial terms and may retain them for a limited period for trust and safety. Zero data retention is available from Anthropic for eligible organisations and should be requested before launch. The in-app wording says exactly this.
+## Audio and text
 
-## What is stored
+Languify holds a rolling window of 30, 60 or 120 seconds in memory. It processes speaking exercises separately for up to 20 seconds. Speech recognition runs locally when the device supports the selected language and its model is installed. Languify does not upload or write conversation audio to disk. A snapshot can remain in memory while an explicit request is processed. Stopping cancels ordinary pending Rewind work. A separate **Stop and suggest words** action intentionally processes the last window when enabled.
 
-On device: vocabulary entries with one context sentence each, review history, preferences, skill profile, daily usage counts, tokens in the Keychain. Session answers ("This session" list) are memory-only and cleared when the session stops.
+With AI off, a supported phone can show the local transcript. Enabling AI permits Languify to send text through its service to the processor named on the consent screen. This can include the recent transcript and speech alternatives, question, hint, language, skill ratings and up to 20 recently saved transliterations. Suggestions use a recent window and known words. Tutor turns share relevant practice text and history. Lessons share selected words and meanings. Saved context sentences are excluded from lesson requests.
 
-Server: usage counters per day and the verified subscription tier per subject. Nothing else.
+AI permission starts off. Turn it off under Profile → Privacy & consent to stop listening and cancel pending work. Languify cannot recall data already transmitted. The operator must disclose the processor’s actual use, retention and exceptions before real conversations are enabled. Do not use personal conversations in development builds.
 
-## Learner controls
+## Storage, control and deletion
 
-Settings, Profile:
+- Words, saved example or context sentences, corrections and reviews are stored locally. Profile → Your data can enable sync with your private iCloud account. Changes to sync take effect on relaunch. Disabling sync leaves existing cloud copies. Check synced devices and cloud storage when deleting.
+- Preferences, skill estimates and local usage counts stay on the phone. Credentials are stored in the device Keychain. The service handles an installation identifier, pseudonymous account identifiers, session records and usage for authentication, limits and abuse prevention. The current backend does not persist prompts, transcripts or answers. Hosting, gateway and model retention require separate confirmation.
+- The API sweeps expired sessions and reservations and previous UTC days’ usage at startup and hourly. Sessions normally expire after 30 days. User-requested deletion removes current service records. Server failure can leave credentials on the phone for retry. Check separately for identities at a previous service.
+- Edit, favorite or remove individual words. Turn off automatic saving under Profile. Export learning data as JSON, delete learning history, or delete the journal and settings in Your data. Shared copies are under the recipient’s control. Discard exports after use. Account deletion does not cancel an App Store subscription.
+- There are no advertising or tracking SDKs in this source tree. Notifications are local and optional. Avoid including conversation details in support requests.
 
-- Allow or revoke AI explanations
-- Proactive suggestions (off by default, Premium; analyses only the final rewind window once, at session end)
-- iCloud sync on or off (audio is never synced; there is none to sync)
-- Export all learning data as JSON (share sheet)
-- Delete learning history (keeps words)
-- Delete all data: local store, preferences, profile, Keychain identity, and server-side records via `DELETE /v1/account`
-- Edit or delete any word
-
-## Consent from other people
-
-The app shows guidance during onboarding, on the Live Rewind screen and in Privacy settings: tell the people you are talking with that you use a listening app, and follow local recording laws, some of which require all-party consent even for audio that is never saved. Languify does not assume one person's permission covers everyone.
-
-## App Store privacy details (draft)
-
-- Data linked to the user: Purchases (subscription status), Identifiers (Apple user id, only if signed in), Usage data (daily counts).
-- Data not collected: audio, contacts, location, browsing.
-- Data used to provide functionality only. No tracking. No third-party advertising SDKs.
-- "Other user content": transcribed text is processed (not stored) to provide explanations; declare it per Apple's guidance.
+See the [review worksheet](APP_STORE_RELEASE.md) and [threat model](SECURITY_REVIEW.md) for outstanding verification.

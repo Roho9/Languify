@@ -24,13 +24,20 @@
 	<false/>
 	<key>LanguifyAPIBaseURL</key>
 	<string>$(LANGUIFY_API_BASE_URL)</string>
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsLocalNetworking</key>
-		<true/>
-	</dict>
+	<key>LanguifyAccount</key>
+	<string>$(LANGUIFY_ENABLE_ACCOUNT)</string>
+	<key>LanguifyPrivacyURL</key>
+	<string>$(LANGUIFY_PRIVACY_URL)</string>
+	<key>LanguifyProvider</key>
+	<string>$(LANGUIFY_AI_PROVIDER)</string>
+	<key>LanguifyRetention</key>
+	<string>$(LANGUIFY_AI_RETENTION)</string>
+	<key>LanguifyStore</key>
+	<string>$(LANGUIFY_ENABLE_STORE)</string>
+	<key>LanguifySupportURL</key>
+	<string>$(LANGUIFY_SUPPORT_URL)</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Languify listens only while you've started a session, keeping the last few seconds of audio on your iPhone so it can explain what was just said. Audio is never saved or uploaded.</string>
+	<string>Start Live Rewind with everyone’s permission to keep up to two minutes in memory, or tap the microphone to practise speaking. Audio is never saved or uploaded.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Languify transcribes recent speech on your iPhone to explain Tamil and Malayalam words.</string>
 	<key>NSSupportsLiveActivities</key>

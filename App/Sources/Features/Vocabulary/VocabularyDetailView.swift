@@ -69,6 +69,10 @@ struct VocabularyDetailView: View {
                     .font(.subheadline)
                 }
 
+                if !entry.tags.isEmpty {
+                    LabeledContent("Topics", value: entry.tags.joined(separator: ", "))
+                        .font(.subheadline)
+                }
                 Card {
                     SectionHeader(title: "Practice")
                     LabeledContent("Reviews", value: "\(entry.reviewCount)")
@@ -103,8 +107,7 @@ struct VocabularyDetailView: View {
         .sheet(isPresented: $editing) { EditVocabularyView(entry: entry) }
         .confirmationDialog("Delete \(entry.transliteration)?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
-                services.repository.delete(entry)
-                dismiss()
+                if services.repository.delete(entry) { dismiss() }
             }
         } message: {
             Text("Its review history is deleted too.")
@@ -119,6 +122,8 @@ struct EditVocabularyView: View {
     @State private var nativeScript = ""
     @State private var transliteration = ""
     @State private var meaning = ""
+    @State private var topics = ""
+    @State private var saveError: String?
 
     var body: some View {
         NavigationStack {
@@ -127,8 +132,10 @@ struct EditVocabularyView: View {
                     TextField("Transliteration (e.g. madi)", text: $transliteration)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    TextField(services.preferences.language.configuration.scriptName + " (optional)", text: $nativeScript)
+                    TextField((entry?.language ?? services.preferences.language).configuration.scriptName + " (optional)", text: $nativeScript)
                     TextField("English meaning", text: $meaning)
+                    TextField("Topics, separated by commas", text: $topics)
+                    if let saveError { Text(saveError).foregroundStyle(.red) }
                 } footer: {
                     if entry != nil {
                         Text("Your corrections are kept even if Languify explains this word again.")
@@ -149,6 +156,7 @@ struct EditVocabularyView: View {
                     nativeScript = entry.nativeScript
                     transliteration = entry.transliteration
                     meaning = entry.englishMeaning
+                    topics = entry.tags.joined(separator: ", ")
                 }
             }
         }
@@ -156,13 +164,12 @@ struct EditVocabularyView: View {
 
     private func save() {
         let repo = services.repository
-        if let entry {
-            repo.correct(entry, nativeScript: nativeScript.trimmingCharacters(in: .whitespaces), transliteration: transliteration.trimmingCharacters(in: .whitespaces), englishMeaning: meaning.trimmingCharacters(in: .whitespaces))
+        if repo.writeManual(entry, language: services.preferences.language, nativeScript: nativeScript,
+                            transliteration: transliteration, englishMeaning: meaning, topics: topics) {
+            dismiss()
         } else {
-            let new = VocabularyEntry(language: services.preferences.language, nativeScript: nativeScript.trimmingCharacters(in: .whitespaces), transliteration: transliteration.trimmingCharacters(in: .whitespaces), englishMeaning: meaning.trimmingCharacters(in: .whitespaces))
-            repo.context.insert(new)
-            try? repo.context.save()
+            saveError = repo.lastError
+            repo.lastError = nil
         }
-        dismiss()
     }
 }

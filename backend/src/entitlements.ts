@@ -37,10 +37,10 @@ export class AppStoreTransactionVerifier implements TransactionVerifier {
       try {
         const tx = await this.verifier.verifyAndDecodeTransaction(jws);
         if (!tx.productId || !this.catalog.premium_product_ids.includes(tx.productId)) continue;
-        if (tx.revocationDate) continue;
-        const expires = tx.expiresDate ? new Date(tx.expiresDate) : null;
-        if (expires && expires <= now) continue;
-        if (best.tier === "free" || (expires && best.expiresAt && expires > best.expiresAt)) {
+        if (tx.revocationDate != null || tx.isUpgraded || !tx.expiresDate) continue;
+        const expires = new Date(tx.expiresDate);
+        if (!Number.isFinite(expires.getTime()) || expires <= now) continue;
+        if (!best.expiresAt || expires > best.expiresAt) {
           best = { tier: "premium", expiresAt: expires };
         }
       } catch {

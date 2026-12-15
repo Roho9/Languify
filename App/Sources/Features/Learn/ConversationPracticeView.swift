@@ -8,6 +8,7 @@ struct ConversationScenario: Hashable, Identifiable {
     let prompt: String
 
     static let all: [ConversationScenario] = [
+        .init(id: "introductions", title: "Introducing yourself", symbol: "person.wave.2", prompt: "Meeting a relative for the first time and explaining where you live and what you enjoy doing"),
         .init(id: "parents", title: "Talking with your parents", symbol: "figure.2.and.child.holdinghands", prompt: "A parent asks the learner how their day went and what they ate"),
         .init(id: "grandparents", title: "Calling your grandparents", symbol: "phone", prompt: "A grandparent on a phone call asks about the learner's health, studies and when they will visit"),
         .init(id: "gathering", title: "Family gathering", symbol: "person.3", prompt: "An aunt or uncle at a family function asks what the learner is doing these days"),
@@ -39,99 +40,139 @@ struct ConversationPracticeView: View {
     @State private var messages: [TutorMessage] = []
     @State private var feedback: [UUID: TutorTurnResponse] = [:]
     @State private var recorder: UtteranceRecorder?
-    @State private var isThinking = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pending: Task<Void, Never>?
     @State private var error: String?
     @State private var typed = ""
+    @State private var readAloud = false
 
     var body: some View {
         let language = services.preferences.language
-        VStack(spacing: 0) {
-            ScrollViewReader { proxy in
+        Group {
+            if messages.isEmpty {
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 12) {
-                        ForEach(messages) { message in
-                            MessageBubble(message: message, feedback: feedback[message.id], language: language)
-                                .id(message.id)
-                        }
-                        if isThinking {
-                            ProgressView().padding()
-                        }
-                        if let error {
-                            Text(error).font(.footnote).foregroundStyle(.orange)
+                    VStack(alignment: .leading, spacing: 16) {
+                        if pending != nil {
+                            ProgressView("Starting conversation…")
+                        } else {
+                            PracticeDisclosure(
+                                title: "Start in \(language.displayName)",
+                                detail: "Share this scenario and your self-ratings with the AI tutor. Each time you tap Send, it also receives your reply and up to six recent messages from this practice. Review any transcript before sending.",
+                                actionTitle: "Share and begin"
+                            ) { send("") }
+                            if let error { Text(error) }
                         }
                     }
                     .padding()
                 }
-                .onChange(of: messages.count) { _, _ in
-                    if let last = messages.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
-                }
+            } else {
+                history(language)
+                    .safeAreaInset(edge: .bottom) { composer(language) }
             }
-            VStack(spacing: 8) {
-                if let recorder {
-                    RecordButton(recorder: recorder) { heard in
-                        guard let heard, !heard.text.isEmpty else { return }
-                        send(heard.text, confidence: heard.confidence)
-                    }
-                }
-                HStack {
-                    TextField("Or type in \(language.displayName) or English letters", text: $typed)
-                        .textFieldStyle(.roundedBorder)
-                        .submitLabel(.send)
-                        .onSubmit { sendTyped() }
-                    Button("Send", action: sendTyped).disabled(typed.nilIfBlank == nil || isThinking)
-                }
-            }
-            .padding()
-            .background(.bar)
         }
         .navigationTitle(scenario.title)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             if recorder == nil { recorder = UtteranceRecorder(services: services) }
-            if messages.isEmpty { send("", confidence: nil) }
         }
-        .onDisappear { recorder?.cancel() }
+        .onChange(of: services.preferences.privacyRevision) { reset() }
+        .onDisappear { reset() }
     }
 
-    private func sendTyped() {
-        guard let text = typed.nilIfBlank else { return }
+    private func history(_ language: HeritageLanguage) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    if services.delivery.hasVoice(for: language) {
+                        Toggle("Read replies aloud when answer settings allow", isOn: $readAloud)
+                            .font(.footnote)
+                            .onChange(of: readAloud) { if !readAloud { services.delivery.stop() } }
+                    }
+                    ForEach(messages) { message in
+                        MessageBubble(message: message, feedback: feedback[message.id], language: language)
+                            .id(message.id)
+                    }
+                    if pending != nil { ProgressView("Waiting for a reply…") }
+                }
+                .padding()
+            }
+            .onChange(of: messages.last?.id) { _, id in
+                if let id {
+                    withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(id, anchor: .bottom) }
+                }
+            }
+        }
+    }
+
+    private func composer(_ language: HeritageLanguage) -> some View {
+        VStack(spacing: 8) {
+            if let error { Text(error).font(.footnote) }
+            if let recorder, typed.nilIfBlank == nil {
+                RecordButton(recorder: recorder) { heard in
+                    if let heard { typed = heard.text }
+                }
+                .disabled(pending != nil)
+            }
+            if typed.utf16.count > PracticeRequests.textLimit {
+                Text("Shorten your reply before sending.").font(.footnote)
+            }
+            HStack {
+                TextField("Type or review your reply", text: $typed, axis: .vertical)
+                    .lineLimit(1...3)
+                    .textFieldStyle(.roundedBorder)
+                    .disabled(pending != nil || recorder?.state != .idle)
+                Button("Send") {
+                    if let text = typed.nilIfBlank { send(text) }
+                }
+                .disabled(typed.nilIfBlank == nil || typed.utf16.count > PracticeRequests.textLimit || pending != nil || recorder?.state != .idle)
+            }
+        }
+        .padding()
+        .background(.bar)
+    }
+
+    private func reset() {
+        pending?.cancel()
+        pending = nil
+        messages.removeAll()
+        feedback.removeAll()
         typed = ""
-        send(text, confidence: nil)
+        readAloud = false
+        error = nil
+        recorder?.cancel()
+        services.delivery.stop()
     }
 
-    private func send(_ utterance: String, confidence: Double?) {
-        let history = messages
-        var learnerMessage: TutorMessage?
-        if !utterance.isEmpty {
-            let message = TutorMessage(role: .learner, transliteration: utterance)
-            messages.append(message)
-            learnerMessage = message
-        }
-        isThinking = true
+    private func send(_ utterance: String) {
+        let preferences = services.preferences
+        let revision = preferences.privacyRevision
+        guard pending == nil, services.subscriptions.resolver.has(.conversationPractice),
+              let request = PracticeRequests.tutor(
+                preferences: preferences.preferences, scenario: scenario.prompt, messages: messages, text: utterance
+              ) else { return }
         error = nil
-        Task {
-            defer { isThinking = false }
-            let request = TutorTurnRequest(
-                language: services.preferences.language,
-                scenario: scenario.prompt,
-                history: history,
-                learnerUtterance: utterance,
-                learnerUtteranceConfidence: confidence,
-                learner: services.preferences.learnerSnapshot(recentWords: services.repository.recentTransliterations(language: services.preferences.language))
-            )
+        pending = Task {
+            defer { if !Task.isCancelled { pending = nil } }
+            guard !Task.isCancelled, revision == preferences.privacyRevision else { return }
             do {
                 let response = try await services.api.tutorTurn(request)
+                guard !Task.isCancelled, revision == preferences.privacyRevision else { return }
                 let reply = TutorMessage(role: .tutor, transliteration: response.reply.transliteration, nativeScript: response.reply.nativeScript, english: response.reply.english)
-                if let learnerMessage {
-                    feedback[learnerMessage.id] = response
-                    services.preferences.profile.record(.tutorTurn(fluency: response.assessment.fluency, grammar: response.assessment.grammar, completeSentence: response.assessment.completeSentence))
+                if !utterance.isEmpty {
+                    let message = TutorMessage(role: .learner, transliteration: utterance)
+                    messages.append(message)
+                    feedback[message.id] = response
+                    preferences.profile.record(.tutorTurn(fluency: response.assessment.fluency, grammar: response.assessment.grammar, completeSentence: response.assessment.completeSentence))
+                    typed = ""
                 }
                 messages.append(reply)
-                services.delivery.pronounce(reply.nativeScript.isEmpty ? reply.transliteration : reply.nativeScript, language: services.preferences.language)
-            } catch let apiError as APIError {
-                error = apiError.userMessage
+                preferences.ledger.record(.tutorTurn, at: Date())
+                if readAloud {
+                    services.delivery.pronounceAutomatically(reply.nativeScript.isEmpty ? reply.transliteration : reply.nativeScript, language: request.language)
+                }
             } catch {
-                self.error = "The tutor didn't respond. Try again."
+                guard !Task.isCancelled, revision == preferences.privacyRevision else { return }
+                self.error = (error as? APIError)?.userMessage ?? "The tutor didn't respond. Try again."
             }
         }
     }

@@ -3,14 +3,38 @@ import XCTest
 /// End-to-end UI journeys that don't need a microphone or the AI backend.
 /// Each launch uses `-ui-testing`, which resets preferences and uses an
 /// in-memory store.
+@MainActor
 final class LanguifyUITests: XCTestCase {
     var app: XCUIApplication!
 
-    override func setUp() {
+    override func setUp() async throws {
         continueAfterFailure = false
         app = XCUIApplication()
         app.launchArguments = ["-ui-testing"]
         app.launch()
+    }
+
+    func testLaunchToResponsiveUI() {
+        app.terminate()
+        let options = XCTMeasureOptions()
+        options.iterationCount = 3
+        measure(metrics: [XCTApplicationLaunchMetric(waitUntilResponsive: true)], options: options) {
+            app.launch()
+        }
+        XCTAssertTrue(app.buttons["onboarding.continue"].waitForExistence(timeout: 5))
+    }
+
+    func testDarkAppearance() {
+        let device = XCUIDevice.shared
+        let previous = device.appearance
+        defer { device.appearance = previous }
+        device.appearance = .dark
+        tapContinue()
+        tapVisible("language.ml")
+        snapshot("60-language-dark")
+        tapVisible("onboarding.example")
+        tapVisible("reply.explain")
+        snapshot("61-family-dark")
     }
 
     /// Journey A: first-time setup without an account.
@@ -30,9 +54,10 @@ final class LanguifyUITests: XCTestCase {
         snapshot("06-privacy")
         let consent = app.switches["onboarding.cloudConsent"]
         XCTAssertTrue(consent.waitForExistence(timeout: 2))
+        XCTAssertFalse(consent.isEnabled)
         tapContinue() // setup
         snapshot("07-setup")
-        app.buttons["Start using Languify"].tap()
+        tapContinue()
 
         XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["home.start"].exists)
@@ -46,7 +71,7 @@ final class LanguifyUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Not listening"].exists)
         snapshot("10-rewind-idle")
         app.tabBars.buttons["Learn"].tap()
-        XCTAssertTrue(app.staticTexts["Flashcards"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["learn.flashcards"].waitForExistence(timeout: 3))
         snapshot("11-learn")
         app.tabBars.buttons["Profile"].tap()
         XCTAssertTrue(app.navigationBars["Profile"].waitForExistence(timeout: 3))
@@ -56,6 +81,96 @@ final class LanguifyUITests: XCTestCase {
         privacy.tap()
         XCTAssertTrue(app.switches["Allow AI explanations"].waitForExistence(timeout: 3) || app.staticTexts["Allow AI explanations"].exists)
         snapshot("13-privacy")
+    }
+
+    func testCancelParticipantConsentFromHomeAndRewind() {
+        completeOnboarding()
+        for identifier in ["home.start", "rewind.start"] {
+            if identifier == "rewind.start" { app.tabBars.buttons["Rewind"].tap() }
+            let start = app.buttons[identifier]
+            XCTAssertTrue(start.waitForExistence(timeout: 3))
+            start.tap()
+            let prompt = app.alerts["Does everyone agree?"]
+            XCTAssertTrue(prompt.waitForExistence(timeout: 3))
+            snapshot("consent-" + identifier)
+            prompt.buttons["Cancel"].tap()
+            XCTAssertTrue(prompt.waitForNonExistence(timeout: 3))
+        }
+        XCTAssertTrue(app.staticTexts["Not listening"].waitForExistence(timeout: 3))
+    }
+
+    func testTamilOfflineOnboardingToReview() {
+        tapContinue()
+        app.buttons["language.ta"].tap()
+        tapVisible("onboarding.example")
+        let explain = app.buttons["reply.explain"]
+        XCTAssertTrue(explain.waitForExistence(timeout: 3))
+        XCTAssertTrue(explain.label.contains("venum"))
+        snapshot("30-tamil-question")
+        tapVisible("reply.explain")
+        tapVisible("reply.save")
+        XCTAssertTrue(app.descendants(matching: .any)["reply.saved"].waitForExistence(timeout: 3))
+        snapshot("31-tamil-explanation")
+        // Tile positions shuffle. Their identifiers refer to the original word order.
+        for index in 0..<3 { tapVisible("reply.tile.\(index)") }
+        snapshot("32-tamil-build")
+        tapVisible("reply.compare")
+        let result = app.staticTexts["reply.result"]
+        XCTAssertTrue(result.waitForExistence(timeout: 3))
+        XCTAssertEqual(result.label, "You matched the example")
+        reveal(result)
+        snapshot("33-tamil-reply")
+        app.buttons["onboarding.example.done"].tap()
+        for _ in 0..<7 { tapContinue() }
+        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 5))
+        snapshot("34-home-review")
+        app.tabBars.buttons["Vocabulary"].tap()
+        XCTAssertTrue(app.staticTexts["venum"].waitForExistence(timeout: 3))
+        app.buttons["Practice"].tap()
+        tapVisible("flashcard.reveal")
+        tapVisible("grade.Good")
+        XCTAssertTrue(app.staticTexts["Session complete"].waitForExistence(timeout: 3))
+    }
+
+    func testMalayalamOfflinePracticeWithEmptyJournal() {
+        completeOnboarding()
+        app.tabBars.buttons["Learn"].tap()
+        tapVisible("learn.replies")
+        XCTAssertTrue(app.buttons["reply.explain"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["reply.explain"].label.contains("venam"))
+        tapVisible("reply.explain")
+        snapshot("40-malayalam-explanation")
+        tapVisible("reply.compare")
+        tapVisible("reply.next")
+        XCTAssertTrue(app.staticTexts["Planning a visit"].waitForExistence(timeout: 3))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        tapVisible("learn.quiz")
+        XCTAssertTrue(app.staticTexts["Everyday starter words"].waitForExistence(timeout: 3))
+        snapshot("41-starter-quiz")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        tapVisible("learn.pronunciation")
+        XCTAssertTrue(app.navigationBars["Say It Out Loud"].waitForExistence(timeout: 3))
+        snapshot("42-pronunciation")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        tapVisible("learn.progress")
+        XCTAssertTrue(app.navigationBars["Progress"].waitForExistence(timeout: 3))
+        snapshot("43-progress")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        tapVisible("learn.check")
+        XCTAssertTrue(app.buttons["Begin"].waitForExistence(timeout: 3))
+        snapshot("44-quick-check")
+    }
+
+    func testAccessibilityTextSizeOnboarding() throws {
+        app.terminate()
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
+        app.launch()
+        tapContinue()
+        tapVisible("language.ta")
+        snapshot("50-language-large-text")
+        try app.performAccessibilityAudit(for: [.textClipped, .hitRegion])
+        tapContinue()
+        reveal(app.sliders["Speaking"])
     }
 
     /// Journey G (manual path): add a word, find it, review it with flashcards.
@@ -85,7 +200,7 @@ final class LanguifyUITests: XCTestCase {
         XCTAssertTrue(app.buttons["flashcard.reveal"].waitForExistence(timeout: 3))
         snapshot("23-flashcard-front")
         app.buttons["flashcard.reveal"].tap()
-        XCTAssertTrue(app.buttons["grade.Good"].waitForExistence(timeout: 3))
+        reveal(app.buttons["grade.Good"])
         snapshot("24-flashcard-back")
         app.buttons["grade.Good"].tap()
         XCTAssertTrue(app.staticTexts["Session complete"].waitForExistence(timeout: 3))
@@ -111,6 +226,21 @@ final class LanguifyUITests: XCTestCase {
 
     // MARK: Helpers
 
+    private func reveal(_ element: XCUIElement) {
+        XCTAssertTrue(element.waitForExistence(timeout: 4))
+        for _ in 0..<6 where !element.isHittable {
+            let above = element.frame.midY < app.frame.midY
+            if above { app.swipeDown(velocity: .slow) } else { app.swipeUp(velocity: .slow) }
+        }
+        XCTAssertTrue(element.isHittable)
+    }
+
+    private func tapVisible(_ identifier: String) {
+        let button = app.buttons[identifier]
+        reveal(button)
+        button.tap()
+    }
+
     private func tapContinue() {
         let button = app.buttons["onboarding.continue"]
         XCTAssertTrue(button.waitForExistence(timeout: 3))
@@ -119,7 +249,7 @@ final class LanguifyUITests: XCTestCase {
 
     private func completeOnboarding() {
         for _ in 0..<7 { tapContinue() }
-        app.buttons["Start using Languify"].tap()
+        tapContinue()
         XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 5))
     }
 

@@ -272,11 +272,11 @@ public struct ExplanationValidator: Sendable {
             var item = item
             item.transliteration = item.transliteration.trimmingCharacters(in: .whitespacesAndNewlines)
             item.englishMeaning = item.englishMeaning.trimmingCharacters(in: .whitespacesAndNewlines)
+            repairScript(&item.nativeScript, field: "Word script")
             guard !item.transliteration.isEmpty || !item.nativeScript.isEmpty, !item.englishMeaning.isEmpty else {
                 warnings.append("Dropped an incomplete vocabulary item")
                 return nil
             }
-            repairScript(&item.nativeScript, field: "Word script")
             if var example = item.example {
                 repairScript(&example.nativeScript, field: "Example script")
                 item.example = example.transliteration.isEmpty && example.english.isEmpty ? nil : example
@@ -297,16 +297,24 @@ public struct ExplanationValidator: Sendable {
 
         switch e.status {
         case .needsClarification:
+            var seen: Set<String> = []
             let options = (e.clarification?.options ?? [])
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .filter { !$0.isEmpty }
-            guard let question = e.clarification?.question, !question.isEmpty, options.count >= 2 else {
+                .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+            guard let question = e.clarification?.question.trimmingCharacters(in: .whitespacesAndNewlines), !question.isEmpty, options.count >= 2 else {
                 throw ExplanationValidationError.clarificationMissingOptions
             }
             e.clarification = ClarificationPrompt(question: question, options: Array(options.prefix(4)))
         case .answered:
             if e.items.isEmpty && e.heard == nil && e.suggestedReplies.isEmpty && (e.grammarNote ?? "").isEmpty {
                 throw ExplanationValidationError.answeredWithoutContent
+            }
+            // In bilingual probes the model sometimes used a different
+            // sense in its summary than on the card. Use one source for both.
+            if e.kind == .word, raw.items.count == 1, let item = e.items.first,
+               !item.transliteration.isEmpty, e.uncertaintyNote?.isEmpty != false {
+                let summary = "\(item.transliteration) means \(item.englishMeaning)"
+                e.spokenSummary = String(summary.prefix(Self.maxSummaryCharacters))
             }
             e.clarification = nil
         case .uncertain, .noRelevantSpeech:

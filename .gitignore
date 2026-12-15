@@ -11,3 +11,15 @@ backend/dist/
 Config/Local.xcconfig
 BenchmarkData/Audio/
 Benchmarks/.build/
+Config/Distribution.xcconfig
+*.xcresult/
+*.xcarchive/
+*.ipa
+__pycache__/
+*.pyc
+.env.*
+!.env.example
+*.p8
+*.p12
+*.mobileprovision
+/test-results/

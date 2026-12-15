@@ -14,18 +14,20 @@ struct InsightsView: View {
         let profile = services.preferences.profile
         let language = services.preferences.language
         let mine = entries.filter { $0.languageCode == language.rawValue }
+        let reviewCount = reviews.filter { $0.entry?.languageCode == language.rawValue }.count
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Card {
-                    SectionHeader(title: "Skills", subtitle: "Bars are estimates from your practice. Diamonds are results from the Quick check.")
+                    SectionHeader(title: "Skills", subtitle: "Bars estimate your skills from self-ratings and practice. The diamond shows listening answers from your Quick check. Speech recognition can mishear you.")
                     Chart {
                         ForEach(SkillDimension.allCases) { dimension in
                             let score = profile.score(dimension)
+                            let measured = dimension == .listening ? score.verified : nil
                             BarMark(x: .value("Estimate", score.estimated), y: .value("Skill", dimension.label))
                                 .foregroundStyle(.tint.opacity(0.7))
                                 .accessibilityLabel(dimension.label)
-                                .accessibilityValue("Estimated \(Int(score.estimated)) of 100\(score.verified.map { ", measured \(Int($0))" } ?? "")")
-                            if let verified = score.verified {
+                                .accessibilityValue("Estimated \(Int(score.estimated)) of 100\(measured.map { ", measured \(Int($0))" } ?? "")")
+                            if let verified = measured {
                                 PointMark(x: .value("Measured", verified), y: .value("Skill", dimension.label))
                                     .symbol(.diamond)
                                     .foregroundStyle(.primary)
@@ -37,7 +39,7 @@ struct InsightsView: View {
                     HStack {
                         EstimateLabel()
                         Spacer()
-                        Text("Evidence: \(profile.scores.values.map(\.evidenceCount).reduce(0, +)) practice events")
+                        Text("\(profile.scores.values.map(\.evidenceCount).reduce(0, +)) skill updates")
                             .font(.caption2).foregroundStyle(.secondary)
                     }
                 }
@@ -45,7 +47,7 @@ struct InsightsView: View {
                 HStack(spacing: 12) {
                     StatCard(value: "\(mine.count)", label: "Words saved")
                     StatCard(value: "\(mine.filter { $0.status == .mastered }.count)", label: "Mastered")
-                    StatCard(value: "\(reviews.count)", label: "Reviews")
+                    StatCard(value: "\(reviewCount)", label: "Reviews")
                 }
 
                 Card {
@@ -86,7 +88,7 @@ private struct StatCard: View {
     }
 }
 
-/// Optional short check that measures listening and speaking separately.
+/// Only the listening quiz is scored. Speech transcription is a practice aid.
 /// Reading ability is never assumed from either.
 struct AssessmentView: View {
     @Environment(AppServices.self) private var services
@@ -96,7 +98,10 @@ struct AssessmentView: View {
     @State private var speakingWords: [StarterWords.Word] = []
     @State private var index = 0
     @State private var listeningCorrect = 0
-    @State private var speakingScores: [Double] = []
+    @State private var attempted = 0
+    @State private var revealWord = false
+    @State private var heardText: String?
+    @State private var played = false
     @State private var picked: Int?
     @State private var recorder: UtteranceRecorder?
 
@@ -109,7 +114,7 @@ struct AssessmentView: View {
                 switch phase {
                 case .intro:
                     Text("Quick check").font(.largeTitle.bold())
-                    Text("Two short parts: listen to words and pick their meaning, then say a few everyday words. It measures listening and speaking separately and doesn't involve reading the script.")
+                    Text("Listen and choose meanings, then try saying five everyday words. You can compare what your iPhone heard with an example. Only the listening quiz is scored.")
                     if !services.delivery.hasVoice(for: language) {
                         Label("This iPhone has no \(language.displayName) voice, so the listening part is skipped.", systemImage: "info.circle")
                             .font(.footnote).foregroundStyle(.secondary)
@@ -121,6 +126,7 @@ struct AssessmentView: View {
                     Text("Listening \(index + 1) of \(listeningQuestions.count)").font(.caption).foregroundStyle(.secondary)
                     Button {
                         services.delivery.pronounce(q.audioText ?? "", language: language)
+                        played = true
                     } label: {
                         Label("Play word", systemImage: "speaker.wave.2.fill").frame(maxWidth: .infinity)
                     }
@@ -141,6 +147,7 @@ struct AssessmentView: View {
                             .background(.background.secondary, in: .rect(cornerRadius: 14))
                         }
                         .buttonStyle(.plain)
+                        .disabled(!played)
                     }
                     if picked != nil {
                         Button("Next") { nextListening() }.primaryAction()
@@ -150,26 +157,34 @@ struct AssessmentView: View {
                     let word = speakingWords[index]
                     Text("Speaking \(index + 1) of \(speakingWords.count)").font(.caption).foregroundStyle(.secondary)
                     Text("How do you say \u{201C}\(word.english)\u{201D}?").font(.title2.weight(.semibold))
-                    if let recorder {
-                        RecordButton(recorder: recorder) { heard in
-                            let score = PronunciationScorer().score(target: word.transliteration, heard: heard?.text ?? "")
-                            speakingScores.append(score.similarity)
-                            nextSpeaking()
+                    if revealWord {
+                        if let heardText { LabeledContent("Your iPhone heard", value: heardText) }
+                        Card {
+                            SectionHeader(title: "One way to say it")
+                            PhraseView(nativeScript: word.nativeScript, transliteration: word.transliteration, english: word.english) {
+                                services.delivery.pronounce(word.nativeScript, language: language)
+                            }
                         }
+                        Button("Next") { nextSpeaking() }.primaryAction()
+                    } else if let recorder {
+                        RecordButton(recorder: recorder) { heard in
+                            guard let text = heard?.text.nilIfBlank else { return }
+                            attempted += 1
+                            heardText = text
+                            revealWord = true
+                        }
+                        Button("Show an example") { revealWord = true }
+                            .buttonStyle(.bordered)
+                            .disabled(recorder.state != .idle)
                     }
-                    Button("I don't know this one") {
-                        speakingScores.append(0)
-                        nextSpeaking()
-                    }
-                    .buttonStyle(.borderless)
 
                 case .done:
                     Text("Done").font(.largeTitle.bold())
                     if !listeningQuestions.isEmpty {
                         LabeledContent("Listening", value: "\(listeningCorrect) of \(listeningQuestions.count)")
                     }
-                    LabeledContent("Speaking", value: "\(Int(speakingAverage * 100))% understood")
-                    Text("Saved as measured results. They appear as diamonds in Progress, next to your everyday estimates.")
+                    LabeledContent("Words you tried", value: "\(attempted) of \(speakingWords.count)")
+                    Text("Your iPhone compares speech with text. It can miss regional pronunciations and different ways of saying the same thing.")
                         .font(.footnote).foregroundStyle(.secondary)
                     Button("Close") { dismiss() }.primaryAction()
                 }
@@ -182,16 +197,12 @@ struct AssessmentView: View {
         .onDisappear { recorder?.cancel() }
     }
 
-    private var speakingAverage: Double {
-        speakingScores.isEmpty ? 0 : speakingScores.reduce(0, +) / Double(speakingScores.count)
-    }
-
     private func begin() {
         let language = services.preferences.language
         let words = StarterWords.words(for: language)
         speakingWords = Array(words.shuffled().prefix(5))
         if services.delivery.hasVoice(for: language) {
-            let cards = words.map { StudyCard(nativeScript: $0.nativeScript, transliteration: $0.transliteration, englishMeaning: $0.english) }
+            let cards = StarterWords.cards(for: language)
             var rng = SystemRandomNumberGenerator()
             listeningQuestions = cards.shuffled(using: &rng).prefix(5).compactMap {
                 QuizGenerator().makeQuestion(type: .listening, card: $0, pool: cards, rng: &rng)
@@ -203,6 +214,7 @@ struct AssessmentView: View {
 
     private func nextListening() {
         picked = nil
+        played = false
         if index + 1 < listeningQuestions.count {
             index += 1
         } else {
@@ -213,12 +225,11 @@ struct AssessmentView: View {
     }
 
     private func nextSpeaking() {
+        heardText = nil
+        revealWord = false
         if index + 1 < speakingWords.count {
             index += 1
         } else {
-            let pct = speakingAverage * 100
-            services.preferences.profile.recordAssessment(.pronunciation, result: pct, at: Date())
-            services.preferences.profile.recordAssessment(.speaking, result: pct, at: Date())
             phase = .done
         }
     }

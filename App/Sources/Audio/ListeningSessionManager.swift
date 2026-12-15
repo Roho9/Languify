@@ -7,11 +7,8 @@ import UIKit
 /// Owns a Live Rewind listening session: permission, capture, the rolling
 /// buffer, interruptions, the Live Activity and cleanup.
 ///
-/// Background behaviour: with the `audio` background mode, capture that began
-/// in the foreground (or from an `AudioRecordingIntent`) continues when the
-/// screen locks. iOS shows the orange microphone indicator the whole time.
-/// When Siri or a call takes the microphone, capture pauses but the buffer is
-/// kept, so questions about speech before the interruption still work.
+/// Recording starts in the foreground. Background and Lock Screen continuity
+/// depend on iOS. Interruptions retain the window until the session ends.
 @Observable
 final class ListeningSessionManager {
     private(set) var state: ListeningSessionState = .idle
@@ -23,29 +20,38 @@ final class ListeningSessionManager {
 
     private var machine = ListeningStateMachine()
     private(set) var buffer: RollingAudioBuffer
-    private let capture = AudioCaptureEngine()
+    @ObservationIgnored private lazy var capture = makeCapture()
+    private var pendingStart: UUID?
+    private let isInBackground: () -> Bool
+    private let permissionRequest: () async -> Bool
+    private let modelReady: (HeritageLanguage) async -> Bool
     private let audioSession: AudioSessionController
     private let liveActivity = ListeningActivityController()
     private let preferences: PreferencesStore
-    private var eventsTask: Task<Void, Never>?
 
-    /// Called when a session ends, before the buffer is cleared, so opt-in
-    /// proactive analysis can run on the final window.
-    var onSessionWillEnd: ((RollingAudioBuffer) async -> Void)?
+    /// Synchronous so stop never waits for network or transcription work.
+    /// Only the explicit “Stop and suggest words” button offers the final window for opt-in analysis.
+    var onSessionWillEnd: ((RollingAudioBuffer?) -> Void)?
 
-    init(audioSession: AudioSessionController, preferences: PreferencesStore) {
+    private func makeCapture() -> AudioCaptureEngine {
+        AudioCaptureEngine { [weak self] in
+            Task { @MainActor in self?.handleEngineConfigurationChange() }
+        }
+    }
+
+    init(
+        audioSession: AudioSessionController, preferences: PreferencesStore,
+        modelReady: @escaping (HeritageLanguage) async -> Bool,
+        isInBackground: @escaping () -> Bool = { UIApplication.shared.applicationState == .background },
+        permissionRequest: @escaping () async -> Bool = { await AVAudioApplication.requestRecordPermission() }
+    ) {
+        self.modelReady = modelReady
+        self.isInBackground = isInBackground
+        self.permissionRequest = permissionRequest
         self.audioSession = audioSession
         self.preferences = preferences
         self.buffer = RollingAudioBuffer(capacitySeconds: preferences.preferences.rewindDuration.seconds)
-        capture.onConfigurationChange = { [weak self] in
-            Task { @MainActor in self?.handleEngineConfigurationChange() }
-        }
-        eventsTask = Task { [weak self] in
-            guard let events = self?.audioSession.events() else { return }
-            for await event in events {
-                self?.handle(event)
-            }
-        }
+        audioSession.onCaptureEvent = { [weak self] event in self?.handle(event) }
         liveActivity.endAllStale()
     }
 
@@ -54,45 +60,71 @@ final class ListeningSessionManager {
 
     // MARK: - Public controls
 
-    /// Starts listening. `fromBackground` is true when launched by Siri: iOS
-    /// cannot show a permission prompt then, so permission must already exist.
-    func start(fromBackground: Bool = false) async {
+    /// Called only from the in-app participant consent alert.
+    func startAfterParticipantConsent() async {
+        guard audioSession.practiceRecorder == nil else {
+            lastError = "Finish your speaking practice before starting Live Rewind."
+            return
+        }
         guard transition(.startRequested) else { return }
         lastError = nil
-
-        let granted: Bool
-        switch AVAudioApplication.shared.recordPermission {
-        case .granted:
-            granted = true
-        case .undetermined where !fromBackground:
-            granted = await AVAudioApplication.requestRecordPermission()
-        default:
-            granted = false
+        let id = UUID()
+        pendingStart = id
+        // Never capture conversations that this device cannot transcribe.
+        let ready = await modelReady(preferences.language)
+        guard pendingStart == id else { return }
+        guard ready, !Task.isCancelled, !isInBackground() else {
+            discardSession()
+            lastError = ready ? ListeningFailure.cannotStartInBackground.userMessage :
+                "The on-device speech model isn’t ready. Check Live Rewind for availability or try a family conversation in Learn."
+            return
+        }
+        let granted = await permissionRequest()
+        // Stop or another start can run while the system permission prompt
+        // is visible. Never allow an old reply to authorise a new session.
+        guard pendingStart == id else { return }
+        pendingStart = nil
+        guard !Task.isCancelled, !isInBackground() else {
+            discardSession()
+            lastError = ListeningFailure.cannotStartInBackground.userMessage
+            return
         }
         guard granted else {
             transition(.permissionDenied)
             lastError = ListeningFailure.microphonePermissionDenied.userMessage
             return
         }
-        transition(.permissionGranted)
+        guard transition(.permissionGranted) else { return }
         beginCapture(isResume: false)
     }
 
-    func stop() async {
+    func stop(suggestWords: Bool = false) async {
+        finish(offerSuggestions: suggestWords)
+    }
+
+    /// Revocation, deletion, language changes and resets never upload anything.
+    func discardSession() {
+        finish(offerSuggestions: false)
+    }
+
+    private func finish(offerSuggestions: Bool) {
+        pendingStart = nil
         guard state.isSessionActive || state == .requestingPermission else {
             if case .failed = state { transition(.stopRequested) }
             return
         }
-        transition(.stopRequested)
-        capture.stop()
-        if let onSessionWillEnd { await onSessionWillEnd(buffer) }
+        let hadSession = startedAt != nil
+        guard transition(.stopRequested) else { return }
+        if hadSession { capture.stop() }
+        onSessionWillEnd?(offerSuggestions && hadSession ? buffer : nil)
         buffer.clear()
         liveActivity.end()
-        audioSession.deactivate()
+        audioSession.forgetHeadphones()
+        if hadSession { audioSession.deactivate() }
         startedAt = nil
         levels = Array(repeating: 0, count: levels.count)
         transition(.stopped)
-        Log.audio.info("Session stopped; buffer cleared")
+        Log.audio.info("Session stopped and buffer cleared")
     }
 
     func pause() {
@@ -110,12 +142,12 @@ final class ListeningSessionManager {
     /// Marks a question in progress (drives UI and the Live Activity).
     func beginProcessing() {
         transition(.processingBegan)
-        liveActivity.update(status: .processing)
+        liveActivity.update(status: activityStatus)
     }
 
-    func endProcessing(answer: String?) {
-        transition(.processingEnded)
-        liveActivity.update(status: activityStatus, lastAnswer: answer.map { .some($0) })
+    func endProcessing() {
+        guard transition(.processingEnded) else { return }
+        liveActivity.update(status: activityStatus)
     }
 
     /// Prevents Languify's own speech from entering the buffer.
@@ -126,6 +158,7 @@ final class ListeningSessionManager {
     /// Applies a new rewind duration. Keeps the most recent audio that fits.
     func applyRewindDuration(_ duration: RewindDuration) {
         guard duration.seconds != buffer.capacitySeconds else { return }
+        if state.isCapturing { capture.stop() }
         let resized = RollingAudioBuffer(capacitySeconds: duration.seconds)
         let keep = buffer.snapshot(lastSeconds: duration.seconds)
         if !keep.isEmpty { resized.append(keep.samples, at: buffer.lastAppendTime ?? ProcessInfo.processInfo.systemUptime) }
@@ -155,11 +188,11 @@ final class ListeningSessionManager {
             } else {
                 liveActivity.update(status: .listening)
             }
-            transition(.captureStarted)
+            if state == .starting { transition(.captureStarted) }
             Log.audio.info("Capture started (resume: \(isResume, privacy: .public))")
         } catch {
             let failure: ListeningFailure
-            if UIApplication.shared.applicationState == .background, !isResume {
+            if isInBackground(), !isResume {
                 failure = .cannotStartInBackground
             } else {
                 failure = .audioEngineFailed(error.localizedDescription)
@@ -167,13 +200,18 @@ final class ListeningSessionManager {
             lastError = failure.userMessage
             capture.stop()
             transition(.captureFailed(failure))
+            startedAt = nil
+            levels = Array(repeating: 0, count: levels.count)
+            onSessionWillEnd?(nil)
+            audioSession.forgetHeadphones()
+            audioSession.deactivate()
             liveActivity.end()
             buffer.clear()
-            Log.audio.error("Capture failed: \(error.localizedDescription, privacy: .public)")
+            Log.audio.error("Capture failed")
         }
     }
 
-    private func handle(_ event: AudioSessionEvent) {
+    func handle(_ event: AudioSessionEvent) {
         switch event {
         case .interruptionBegan:
             guard state.isCapturing || state == .starting else { return }
@@ -188,21 +226,19 @@ final class ListeningSessionManager {
                 transition(.interruptionEnded)
                 beginCapture(isResume: true)
             } else {
-                Log.audio.info("Interruption ended without resume permission; staying interrupted")
+                pause()
             }
         case .mediaServicesReset:
-            guard state.isSessionActive else { return }
-            capture.stop()
-            transition(.interruptionBegan(.mediaServicesReset))
-            transition(.interruptionEnded)
-            beginCapture(isResume: true)
-        case .privateOutputLost, .routeChanged:
-            break
+            // Apple requires a new user action following a media-server reset.
+            let wasActive = state.isSessionActive || pendingStart != nil
+            discardSession()
+            capture = makeCapture()
+            if wasActive { lastError = "Audio services restarted. Start a new session to listen again." }
         }
     }
 
     private func handleEngineConfigurationChange() {
-        guard state.isCapturing else { return }
+        guard state.isCapturing, !capture.isRunning else { return }
         Log.audio.info("Engine configuration changed; restarting capture")
         beginCapture(isResume: true)
     }
@@ -242,7 +278,7 @@ enum ListeningIntentBridge {
     static weak var manager: ListeningSessionManager?
 
     static func stop() async -> Bool {
-        guard let manager, manager.state.isSessionActive else { return false }
+        guard let manager, manager.state.isSessionActive || manager.state == .requestingPermission else { return false }
         await manager.stop()
         return true
     }

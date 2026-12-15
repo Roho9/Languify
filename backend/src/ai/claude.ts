@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { z } from "zod";
 import {
   Explanation,
@@ -12,7 +12,7 @@ import {
   type SuggestionsRequest,
   type TutorRequest,
 } from "../schemas.js";
-import { AIProviderError, type LanguageAI } from "./provider.js";
+import { AIProviderError, validateScripts, type LanguageAI } from "./provider.js";
 import {
   EXPLAIN_SYSTEM,
   LESSON_SYSTEM,
@@ -36,9 +36,8 @@ export interface ClaudeOptions {
 }
 
 /**
- * Claude-backed implementation. Uses structured outputs so every response is
- * schema-valid JSON, and server-side refusal fallbacks so a classifier false
- * positive on ordinary family conversation does not surface as an error.
+ * Claude-backed implementation. Uses structured outputs with a single
+ * configured model. Refusals fail closed without replaying a transcript.
  */
 export class ClaudeLanguageAI implements LanguageAI {
   constructor(
@@ -50,35 +49,33 @@ export class ClaudeLanguageAI implements LanguageAI {
     const result = await this.call(EXPLAIN_SYSTEM, explainUserTurn(req), Explanation, this.options.rewindEffort, req.detail_level === "detailed" ? 4_000 : 2_500);
     const problem = checkExplanation(result);
     if (problem) throw new AIProviderError(`explanation failed validation: ${problem}`, "invalid_output");
-    return result;
+    return validateScripts(result, req.language);
   }
 
-  tutorTurn(req: TutorRequest): Promise<TutorResponse> {
-    return this.call(TUTOR_SYSTEM, tutorUserTurn(req), TutorResponse, this.options.tutorEffort, 2_000);
+  async tutorTurn(req: TutorRequest): Promise<TutorResponse> {
+    return validateScripts(await this.call(TUTOR_SYSTEM, tutorUserTurn(req), TutorResponse, this.options.tutorEffort, 2_000), req.language);
   }
 
-  suggestions(req: SuggestionsRequest): Promise<z.infer<typeof SuggestionsResponse>> {
-    return this.call(SUGGESTIONS_SYSTEM, suggestionsUserTurn(req), SuggestionsResponse, this.options.lessonEffort, 4_000);
+  async suggestions(req: SuggestionsRequest): Promise<z.infer<typeof SuggestionsResponse>> {
+    return validateScripts(await this.call(SUGGESTIONS_SYSTEM, suggestionsUserTurn(req), SuggestionsResponse, this.options.lessonEffort, 4_000), req.language);
   }
 
-  lesson(req: LessonRequest): Promise<Lesson> {
-    return this.call(LESSON_SYSTEM, lessonUserTurn(req), Lesson, this.options.lessonEffort, 6_000);
+  async lesson(req: LessonRequest): Promise<Lesson> {
+    return validateScripts(await this.call(LESSON_SYSTEM, lessonUserTurn(req), Lesson, this.options.lessonEffort, 6_000), req.language);
   }
 
   private async call<T extends z.ZodType>(system: string, user: string, schema: T, effort: Effort, maxTokens: number): Promise<z.infer<T>> {
     try {
-      const response = await this.client.beta.messages.parse(
+      const response = await this.client.messages.parse(
         {
           model: this.options.model,
           max_tokens: maxTokens,
-          betas: ["server-side-fallback-2026-07-01"],
-          fallbacks: "default",
           // The system prompt is static per task, so mark it for caching.
           system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
           messages: [{ role: "user", content: user }],
-          output_config: { effort, format: betaZodOutputFormat(schema) },
+          output_config: { effort, format: zodOutputFormat(schema) },
         },
-        { timeout: this.options.timeoutMs, maxRetries: 1 },
+        { timeout: this.options.timeoutMs, maxRetries: 0, signal: AbortSignal.timeout(this.options.timeoutMs) },
       );
 
       if (response.stop_reason === "refusal") {
@@ -94,7 +91,7 @@ export class ClaudeLanguageAI implements LanguageAI {
     } catch (error) {
       if (error instanceof AIProviderError) throw error;
       if (error instanceof Anthropic.RateLimitError) throw new AIProviderError("provider rate limited", "rate_limited");
-      if (error instanceof Anthropic.APIConnectionTimeoutError) throw new AIProviderError("provider timeout", "timeout");
+      if (error instanceof Anthropic.APIUserAbortError || error instanceof Anthropic.APIConnectionTimeoutError) throw new AIProviderError("provider timeout", "timeout");
       if (error instanceof Anthropic.APIConnectionError) throw new AIProviderError("provider unreachable", "unavailable");
       if (error instanceof Anthropic.InternalServerError) throw new AIProviderError("provider error", "unavailable");
       if (error instanceof Anthropic.APIError) throw new AIProviderError(`provider status ${error.status}`, "unavailable");

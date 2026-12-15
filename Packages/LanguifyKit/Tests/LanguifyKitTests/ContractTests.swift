@@ -25,6 +25,24 @@ struct ExplanationValidatorTests {
         #expect(!result.warnings.isEmpty)
     }
 
+    @Test func spokenWordAndCardUseTheSameGloss() throws {
+        let e = RewindExplanation(status: .answered, kind: .word, spokenSummary: "Opportunity.",
+            items: [item(native: "വിശപ്പ്", translit: "vishappu", meaning: "hunger")])
+        #expect(try validator.validate(e).explanation.spokenSummary == "vishappu means hunger")
+        var uncertain = e
+        uncertain.status = .uncertain
+        uncertain.spokenSummary = "I’m not sure."
+        #expect(try validator.validate(uncertain).explanation.spokenSummary == uncertain.spokenSummary)
+    }
+
+    @Test func requiresDistinctClarificationOptionsAndUsableWord() {
+        let duplicate = RewindExplanation(status: .needsClarification, kind: .word, spokenSummary: "Which?",
+            clarification: ClarificationPrompt(question: "Which?", options: ["madi", " Madi "]))
+        #expect(throws: ExplanationValidationError.clarificationMissingOptions) { try validator.validate(duplicate) }
+        let invalid = RewindExplanation(status: .answered, kind: .word, spokenSummary: "Hi", items: [item(native: "   ", translit: "")])
+        #expect(throws: ExplanationValidationError.answeredWithoutContent) { try validator.validate(invalid) }
+    }
+
     @Test func rejectsEmptySummary() {
         let e = RewindExplanation(status: .answered, kind: .word, spokenSummary: "  ", items: [item()])
         #expect(throws: ExplanationValidationError.emptySummary) { try validator.validate(e) }
@@ -191,4 +209,18 @@ struct PreferenceTests {
         #expect(!HeritageLanguage.malayalam.configuration.containsNativeScript("நான்"))
         #expect(ta.nativeScriptRatio("நான்") == 1)
     }
+}
+
+@Test func growingTheRecordingScopeRequiresFreshAgreement() {
+    let old = UserPreferences(autoSaveVocabulary: false)
+    var new = old
+    new.rewindDuration = .twoMinutes
+    #expect(new.requiresFreshRecordingConsent(comparedTo: old))
+    #expect(!old.requiresFreshRecordingConsent(comparedTo: new))
+    new = old
+    new.autoSaveVocabulary = true
+    #expect(new.requiresFreshRecordingConsent(comparedTo: old))
+    new = old
+    new.proactiveSuggestions = true
+    #expect(new.requiresFreshRecordingConsent(comparedTo: old))
 }

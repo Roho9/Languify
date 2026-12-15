@@ -8,6 +8,7 @@ struct VocabularyListView: View {
     @State private var search = ""
     @State private var filter: Filter = .all
     @State private var languageFilter: HeritageLanguage?
+    @State private var topic: String?
     @State private var showAdd = false
 
     enum Filter: String, CaseIterable, Identifiable {
@@ -53,7 +54,7 @@ struct VocabularyListView: View {
                     ContentUnavailableView {
                         Label("No words yet", systemImage: "character.book.closed")
                     } description: {
-                        Text("Words you ask about during Live Rewind are saved here automatically, with the sentence they came from.")
+                        Text("Save a phrase from Family replies in Learn, add a word here or ask about a word during Live Rewind.")
                     } actions: {
                         Button("Add a word yourself") { showAdd = true }
                     }
@@ -61,7 +62,7 @@ struct VocabularyListView: View {
                     ContentUnavailableView.search(text: search)
                 }
             }
-            .searchable(text: $search, prompt: "Search words or meanings")
+            .searchable(text: $search, prompt: "Search words, meanings or topics")
             .navigationTitle("Vocabulary")
             .navigationDestination(for: UUID.self) { id in
                 if let entry = entries.first(where: { $0.id == id }) {
@@ -71,6 +72,10 @@ struct VocabularyListView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Menu {
+                        Picker("Topic", selection: $topic) {
+                            Text("All topics").tag(String?.none)
+                            ForEach(Set(entries.flatMap(\.tags)).sorted(), id: \.self) { Text($0).tag(Optional($0)) }
+                        }
                         Picker("Language", selection: $languageFilter) {
                             Text("All languages").tag(HeritageLanguage?.none)
                             ForEach(HeritageLanguage.allCases) { Text($0.displayName).tag(Optional($0)) }
@@ -101,6 +106,7 @@ struct VocabularyListView: View {
     private var filtered: [VocabularyEntry] {
         let query = search.trimmingCharacters(in: .whitespaces).lowercased()
         return entries.filter { entry in
+            if let topic, !entry.tags.contains(topic) { return false }
             if let languageFilter, entry.languageCode != languageFilter.rawValue { return false }
             switch filter {
             case .all: break
@@ -110,6 +116,7 @@ struct VocabularyListView: View {
             }
             guard !query.isEmpty else { return true }
             return entry.transliteration.lowercased().contains(query)
+                || entry.tags.contains { $0.localizedCaseInsensitiveContains(query) }
                 || entry.nativeScript.contains(query)
                 || entry.englishMeaning.lowercased().contains(query)
                 || entry.contextualMeaning.lowercased().contains(query)

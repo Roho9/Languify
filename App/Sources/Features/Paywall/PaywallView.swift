@@ -14,69 +14,77 @@ struct PaywallView: View {
         let free = store.catalog.plan(.free)
         let premium = store.catalog.plan(.premium)
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    Image(systemName: "crown.fill").font(.largeTitle).foregroundStyle(.tint).accessibilityHidden(true)
-                    Text("Languify Premium").font(.largeTitle.bold())
-                    Text("For when you're ready to start replying.").foregroundStyle(.secondary)
+            if !AppConfiguration.storeEnabled {
+                ContentUnavailableView {
+                    Label("Premium is unavailable", systemImage: "lock")
+                } description: {
+                    Text("Keep practising with your saved words, quizzes and starter phrases. Purchases are disabled in this build.")
+                } actions: { Button("Close") { dismiss() }.buttonStyle(.borderedProminent) }
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 20) {
+                        Image(systemName: "crown.fill").font(.largeTitle).foregroundStyle(.tint).accessibilityHidden(true)
+                        Text("Languify Premium").font(.largeTitle.bold())
+                        Text("For when you're ready to start replying.").foregroundStyle(.secondary)
 
-                    Card {
-                        FeatureRow(title: "Live Rewind questions", free: "\(free.dailyLimits[.rewindQuestion] ?? 0) a day", premium: "\(premium.dailyLimits[.rewindQuestion] ?? 0) a day")
-                        FeatureRow(title: "AI conversation practice", free: "Not included", premium: "\(premium.dailyLimits[.tutorTurn] ?? 0) turns a day")
-                        FeatureRow(title: "Personalised lessons", free: "Not included", premium: "\(premium.dailyLimits[.lessonGeneration] ?? 0) a day")
-                        FeatureRow(title: "Detailed explanations", free: "Not included", premium: "Included")
-                        FeatureRow(title: "Session word suggestions", free: "Not included", premium: "Included")
-                        FeatureRow(title: "Flashcards, quizzes, journal", free: "Included", premium: "Included")
-                    }
-
-                    if store.products.isEmpty {
-                        if let error = store.loadError {
-                            Text(error).foregroundStyle(.secondary)
-                        } else {
-                            ProgressView().frame(maxWidth: .infinity)
+                        Card {
+                            FeatureRow(title: "Live Rewind questions", free: "\(free.dailyLimits[.rewindQuestion] ?? 0) a day", premium: "\(premium.dailyLimits[.rewindQuestion] ?? 0) a day")
+                            FeatureRow(title: "AI conversation practice", free: "Not included", premium: "\(premium.dailyLimits[.tutorTurn] ?? 0) turns a day")
+                            FeatureRow(title: "Personalised lessons", free: "Not included", premium: "\(premium.dailyLimits[.lessonGeneration] ?? 0) a day")
+                            FeatureRow(title: "Detailed explanations", free: "Not included", premium: "Included")
+                            FeatureRow(title: "Session word suggestions", free: "Not included", premium: "Included")
+                            FeatureRow(title: "Flashcards, quizzes, journal", free: "Included", premium: "Included")
                         }
-                    } else {
-                        ForEach(store.products, id: \.id) { product in
-                            ProductOption(product: product, isSelected: (selected ?? store.products.first)?.id == product.id) {
-                                selected = product
+
+                        if store.products.isEmpty {
+                            if let error = store.loadError {
+                                Text(error).foregroundStyle(.secondary)
+                            } else {
+                                ProgressView().frame(maxWidth: .infinity)
                             }
-                        }
-                        Button {
-                            if let product = selected ?? store.products.first {
-                                Task {
-                                    await store.purchase(product)
-                                    if store.tier == .premium { dismiss() }
+                        } else {
+                            ForEach(store.products, id: \.id) { product in
+                                ProductOption(product: product, isSelected: (selected ?? store.products.first)?.id == product.id) {
+                                    selected = product
                                 }
                             }
-                        } label: {
-                            if store.isPurchasing { ProgressView() } else { Text("Continue") }
+                            Button {
+                                if let product = selected ?? store.products.first {
+                                    Task {
+                                        await store.purchase(product)
+                                        if store.tier == .premium { dismiss() }
+                                    }
+                                }
+                            } label: {
+                                if store.isPurchasing { ProgressView() } else { Text("Continue") }
+                            }
+                            .primaryAction()
+                            .disabled(store.isPurchasing)
+                            .accessibilityIdentifier("paywall.continue")
                         }
-                        .primaryAction()
-                        .disabled(store.isPurchasing)
-                        .accessibilityIdentifier("paywall.continue")
-                    }
 
-                    if let error = store.purchaseError {
-                        Text(error).font(.footnote).foregroundStyle(.orange)
-                    }
+                        if let error = store.purchaseError {
+                            Text(error).font(.footnote).foregroundStyle(.orange)
+                        }
 
-                    HStack {
-                        Button("Restore purchases") { Task { await store.restore() } }
-                        Spacer()
-                        Link("Terms", destination: AppConfiguration.termsURL)
-                        Link("Privacy", destination: AppConfiguration.privacyPolicyURL)
-                    }
-                    .font(.footnote)
+                        HStack {
+                            Button("Restore purchases") { Task { await store.restore() } }
+                            Spacer()
+                            Link("Terms", destination: AppConfiguration.termsURL)
+                            if let url = AppConfiguration.privacyPolicyURL { Link("Privacy", destination: url) }
+                        }
+                        .font(.footnote)
 
-                    Text("Subscriptions renew automatically until cancelled in Settings. Daily limits keep the service fast and affordable for everyone.")
-                        .font(.caption2).foregroundStyle(.secondary)
+                        Text("Subscriptions renew automatically until cancelled in Settings. Daily limits keep the service fast and affordable for everyone.")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                    .padding()
                 }
-                .padding()
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+                }
+                .task { if store.products.isEmpty { await store.load() } }
             }
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
-            }
-            .task { if store.products.isEmpty { await store.load() } }
         }
     }
 }
@@ -103,6 +111,7 @@ private struct ProductOption: View {
     let product: Product
     let isSelected: Bool
     let onSelect: () -> Void
+    @State private var eligible = false
 
     var body: some View {
         Button(action: onSelect) {
@@ -124,6 +133,9 @@ private struct ProductOption: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .task(id: product.id) {
+            eligible = await product.subscription?.isEligibleForIntroOffer == true
+        }
     }
 
     private var periodText: String {
@@ -139,7 +151,7 @@ private struct ProductOption: View {
     }
 
     private var trialText: String? {
-        guard let offer = product.subscription?.introductoryOffer, offer.paymentMode == .freeTrial else { return nil }
+        guard eligible, let offer = product.subscription?.introductoryOffer, offer.paymentMode == .freeTrial else { return nil }
         let p = offer.period
         let unit: String = switch p.unit {
         case .day: p.value == 1 ? "day" : "days"
