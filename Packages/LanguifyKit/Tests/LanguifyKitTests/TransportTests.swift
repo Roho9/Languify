@@ -21,6 +21,9 @@ private final class DeniedRequest: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         let request = self.request
         #expect(request.value(forHTTPHeaderField: "Cache-Control") == "no-store")
+        if request.httpMethod == "DELETE" {
+            #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer original")
+        }
         let response = HTTPURLResponse(url: request.url!, statusCode: 401, httpVersion: nil, headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocolDidFinishLoading(self)
@@ -37,8 +40,8 @@ struct TransportTests {
 
     @Test func deletionCannotFallBackToAnotherIdentity() async {
         let tokens = TokenProbe()
-        await #expect(throws: APIError.unauthorized) { try await api(tokens).deleteAccount() }
-        #expect(await tokens.reads == 1)
+        await #expect(throws: APIError.unauthorized) { try await api(tokens).deleteAccount(using: "original") }
+        #expect(await tokens.reads == 0)
         #expect(await tokens.invalidations == 0)
     }
 

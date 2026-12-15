@@ -281,8 +281,9 @@ public final class LanguifyAPIClient: Sendable {
         try await send("GET", "/v1/usage", body: Optional<Int>.none)
     }
 
-    public func deleteAccount() async throws {
-        let _: EmptyResponse = try await send("DELETE", "/v1/account", body: Optional<Int>.none)
+    public func deleteAccount(using token: String) async throws {
+        guard !token.isEmpty else { throw APIError.unauthorized }
+        let _: EmptyResponse = try await send("DELETE", "/v1/account", body: Optional<Int>.none, deletionToken: token)
     }
 
     struct EmptyResponse: Decodable {}
@@ -300,7 +301,8 @@ public final class LanguifyAPIClient: Sendable {
         body: Body?,
         authenticated: Bool = true,
         timeout: TimeInterval = 30,
-        isRetry: Bool = false
+        isRetry: Bool = false,
+        deletionToken: String? = nil
     ) async throws -> Response {
         guard let baseURL else { throw APIError.notConfigured }
         try Task.checkCancellation()
@@ -313,7 +315,10 @@ public final class LanguifyAPIClient: Sendable {
             request.httpBody = try Self.makeEncoder().encode(body)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
-        if authenticated {
+        if method == "DELETE" {
+            guard let deletionToken else { throw APIError.unauthorized }
+            request.setValue("Bearer \(deletionToken)", forHTTPHeaderField: "Authorization")
+        } else if authenticated {
             guard let tokens else { throw APIError.unauthorized }
             request.setValue("Bearer \(try await tokens.currentToken())", forHTTPHeaderField: "Authorization")
         }
