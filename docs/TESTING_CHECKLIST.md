@@ -17,12 +17,12 @@ Device: ______ iOS: ______ AirPods: ______ Build: ______ Date: ______
 | A7 | Revoke mic permission in Settings mid-session, return | Session fails cleanly with an explanation | |
 | A8 | Memory in Xcode gauges over a 30 minute session | Record idle, capture, recognition peak and post-stop footprint. Only the largest ring sample storage is 3.84 MB | |
 | A9 | Battery over a 60 minute session (Settings, Battery) | Record % used | |
-| A10 | Cancel participant alert, then test Stop during permission prompt and grant late | No capture, late reply ignored |
-| A11 | Deny mic, retry after enabling in Settings, then change windows on Profile | Recoverable status and matching buffer duration |
-| A12 | Stop during ASR, connection setup, AI response and clarification | No new upload after stop, stale response, spoken answer or saved entry |
-| A13 | Disable AI during ASR, change language and delete while a request is running | No stale upload or journal repopulation. Recheck after relaunch |
-| A14 | Enable suggestions and try normal Stop, widget Stop and Stop and suggest words | Only explicit suggestion action sends final text. No audio payload. Stop ends capture immediately |
-| A15 | Leave speaking practice during prompt, capture or recognition. Also let the 20 second timer expire | No recording outside the practice screen, delayed result or automatic Live Rewind start |
+| A10 | Cancel participant alert, then test Stop during permission prompt and grant late | No capture, late reply ignored | |
+| A11 | Deny mic, retry after enabling in Settings, then change windows on Profile | Recoverable status and matching buffer duration | |
+| A12 | Stop during ASR, connection setup, AI response and clarification | No new upload after stop, stale response, spoken answer or saved entry | |
+| A13 | Disable AI during ASR, change language and delete while a request is running | No stale upload or journal repopulation. Recheck after relaunch | |
+| A14 | Enable suggestions and try normal Stop, widget Stop and Stop and suggest words | Only explicit suggestion action sends final text. No audio payload. Stop ends capture immediately | |
+| A15 | Leave speaking practice during prompt, capture or recognition. Also let the 20 second timer expire | No recording outside the practice screen, delayed result or automatic Live Rewind start | |
 | A16 | Extend 30 to 120 seconds, enable automatic saving or enable suggestions while listening | End the session. Fresh participant agreement is required before restarting | |
 
 ## B. Siri

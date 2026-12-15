@@ -16,6 +16,7 @@ Use one checklist per build. Record the Git SHA, Xcode and SDK versions, tested 
 
 - [ ] Verify clean checkout and review changes against the last tested SHA. Record `xcodebuild -version`, `xcrun --sdk iphoneos --show-sdk-version`, `xcodegen version` and `node --version`.
 - [ ] Run `swift test --package-path Packages/LanguifyKit`, `swift test --package-path Benchmarks`, and the backend lockfile install, both type checks, build and tests. Review new production dependencies and security advisories.
+- [ ] Run `scripts/check-release.sh` to build and check the unsigned guest app and embedded widget. This does not validate signatures, provisioning or a distribution archive.
 - [ ] Run `scripts/test-ios.sh` or inspect the corresponding green CI job and screenshots. Verify onboarding, offline practice, Rewind consent cancellation, journal, review, settings, light/dark modes, large text and VoiceOver.
 - [ ] Document real iPhone evidence for capture, stop and clearing, permission denial, interruptions, screen lock, Bluetooth disconnect, Siri, offline operation, both languages and code-switching. Include battery, latency, memory and long-session observations. Verify any advertised claim on actual hardware.
 - [ ] Have bilingual reviewers assess generated answers and starter material. Record errors and regressions using the [review rubric](benchmarks/TranslationReviewRubric.md). Restrict unsupported claims and re-evaluate launch scope with the founder.

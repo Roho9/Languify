@@ -1,8 +1,7 @@
 name: CI
 
-# Fast, deterministic checks only. Speech-model, local-LLM, simulator and
-# device benchmarks are run manually (see docs/benchmarks/Reproduction.md)
-# because they need assets, models or hardware CI runners do not have.
+# Synthetic simulator journeys and an unsigned Release build run on hosted Macs.
+# Speech models, local inference and physical hardware still need separate runs.
 on:
   push:
   pull_request:
@@ -65,6 +64,9 @@ jobs:
         env:
           RESULTS_DIR: .build/ui
         run: scripts/test-ios.sh
+      - name: Check the unsigned guest app and widget
+        if: success() || failure()
+        run: scripts/check-release.sh
       - name: Save simulator evidence from synthetic test journeys
         if: always()
         uses: actions/upload-artifact@v4

@@ -36,8 +36,6 @@
 	<string>$(LANGUIFY_ENABLE_STORE)</string>
 	<key>LanguifySupportURL</key>
 	<string>$(LANGUIFY_SUPPORT_URL)</string>
-	<key>NSLocalNetworkUsageDescription</key>
-	<string>Development builds can use a language model on your local network to explain text you choose to share.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Start Live Rewind with everyone’s permission to keep up to two minutes in memory, or tap the microphone to practise speaking. Audio is never saved or uploaded.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
