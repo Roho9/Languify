@@ -13,6 +13,8 @@ jobs:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
+      - name: Source privacy checks
+        run: python3 -I Benchmarks/scripts/privacy_checks.py --source-only
       - name: LanguifyKit tests
         run: swift test
         working-directory: Packages/LanguifyKit
@@ -42,6 +44,8 @@ jobs:
       - run: npm run typecheck
       - run: npm run typecheck:bench
       - run: npm test
+      - run: npm run build
+      - run: node --import tsx bench/replay-contracts.ts
 
   ios:
     name: iOS app, widget and simulator journeys

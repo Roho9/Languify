@@ -1,0 +1,154 @@
+{
+  "commit": "5618412e1793ccd5918ff4f2999a4437df79a330",
+  "model": "gemma3:27b",
+  "digest": "6be2e2ba6843b9255820e2de2cbbe75cfdef0294ac7a531572e654d6e0eefe7d",
+  "synthetic": true,
+  "humanReviewed": false,
+  "rows": [
+    {
+      "language": "ta",
+      "text": "enakku romba pasikkuthu saapida polaamaa",
+      "target": "pasikkuthu",
+      "spelling": "பசிக்குது",
+      "gloss": "hungry",
+      "ms": 28971,
+      "path": "model_with_phonetic_hint",
+      "status": "answered",
+      "spoken_summary": "It sounds like they said 'pasikkuthu', which means 'I feel like eating'. They were probably talking about whether or not to go get food.",
+      "items": [
+        {
+          "native_script": "பசிக்கிறது",
+          "transliteration": "pasikkirathu",
+          "english_meaning": "to feel hungry",
+          "register": "informal"
+        }
+      ]
+    },
+    {
+      "language": "ml",
+      "text": "enikku nalla vishappundu namukku kazhikkaam",
+      "target": "vishappundu",
+      "spelling": "വിശപ്പുണ്ട്",
+      "gloss": "hungry",
+      "ms": 18321,
+      "path": "model_with_phonetic_hint",
+      "status": "answered",
+      "spoken_summary": "Vishappundu means 'it's good for us', or 'it will be beneficial'. They were suggesting you two should go together, maybe to do something fun.",
+      "items": [
+        {
+          "native_script": "വിഷപ്പണ്ട്",
+          "transliteration": "vishappundu",
+          "english_meaning": "it's good for us / it will be beneficial",
+          "register": "informal"
+        }
+      ]
+    },
+    {
+      "language": "ta",
+      "text": "meeting mudinjathum veettukku varen",
+      "target": "mudinjathum",
+      "spelling": "முடிஞ்சதும்",
+      "gloss": "as soon as it ends",
+      "ms": 18377,
+      "path": "model_with_phonetic_hint",
+      "status": "answered",
+      "spoken_summary": "Mudinjathum means 'after it finished'. They were saying they'd come home after the meeting was over.",
+      "items": [
+        {
+          "native_script": "முடிஞ்சதும்",
+          "transliteration": "mudinjathum",
+          "english_meaning": "after it finished",
+          "register": "informal"
+        }
+      ]
+    },
+    {
+      "language": "ml",
+      "text": "meeting kazhinjaal udane veettil varaam",
+      "target": "kazhinjaal",
+      "spelling": "കഴിഞ്ഞാൽ",
+      "gloss": "when it ends",
+      "ms": 17845,
+      "path": "model_with_phonetic_hint",
+      "status": "answered",
+      "spoken_summary": "Kazhinjaal means 'after it's finished'. They were suggesting coming straight home after the meeting.",
+      "items": [
+        {
+          "native_script": "കഴിഞ്ഞാൽ",
+          "transliteration": "kazhinjaal",
+          "english_meaning": "after it's finished",
+          "register": "neutral"
+        }
+      ]
+    },
+    {
+      "language": "ta",
+      "text": "paatti neenga saaptingalaa",
+      "target": "neenga",
+      "spelling": "நீங்க",
+      "gloss": "you (respectful)",
+      "ms": 18993,
+      "path": "model_with_phonetic_hint",
+      "status": "answered",
+      "spoken_summary": "'Neenga' is the polite form of 'you' in Tamil. She's asking if *you* are eating, using the respectful form of address.",
+      "items": [
+        {
+          "native_script": "நீங்க",
+          "transliteration": "neenga",
+          "english_meaning": "you (polite)",
+          "register": "neutral"
+        }
+      ]
+    },
+    {
+      "language": "ml",
+      "text": "ammachi ningal chaaya kudicho",
+      "target": "ningal",
+      "spelling": "നിങ്ങൾ",
+      "gloss": "you (respectful)",
+      "ms": 18492,
+      "path": "model_with_phonetic_hint",
+      "status": "answered",
+      "spoken_summary": "'Ningal' means 'you' – it's the polite or formal way to say 'you' in Malayalam. They used it when offering you tea.",
+      "items": [
+        {
+          "native_script": "നിങ്ങൾ",
+          "transliteration": "ningal",
+          "english_meaning": "you (formal/polite)",
+          "register": "neutral"
+        }
+      ]
+    },
+    {
+      "language": "ta",
+      "text": "innikki office pogala",
+      "target": "mazhai",
+      "spelling": null,
+      "gloss": "absent",
+      "ms": 11387,
+      "path": "model",
+      "status": "needs_clarification",
+      "spoken_summary": "It sounded like 'mazhai', but the recogniser heard something different. Was it about going somewhere, or something else?",
+      "items": []
+    },
+    {
+      "language": "ml",
+      "text": "innu office poyilla",
+      "target": "mazha",
+      "spelling": null,
+      "gloss": "absent",
+      "ms": 19934,
+      "path": "model",
+      "status": "uncertain",
+      "spoken_summary": "It sounds like you heard something similar to 'mazha', which means rain. However, the speaker actually said 'poyilla', meaning 'didn't go'. It's easy to mix up sounds!",
+      "items": [
+        {
+          "native_script": "പോയില്ല",
+          "transliteration": "poyilla",
+          "english_meaning": "didn't go",
+          "register": "neutral"
+        }
+      ]
+    }
+  ]
+}
