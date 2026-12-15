@@ -4,10 +4,8 @@ import SwiftUI
 
 /// Shared implementation for every "ask Languify" intent.
 ///
-/// These run in Languify's process while a session is active. When Siri is
-/// invoked, iOS interrupts Languify's microphone, but the rolling buffer keeps
-/// the audio captured before the interruption, which is exactly the speech
-/// the learner is asking about.
+/// Siri controls its own audio route. Only the explicit Spoken preference
+/// permits returning conversation content in Siri dialog or snippets.
 enum RewindIntentRunner {
     static func run(
         services: AppServices,
@@ -19,7 +17,7 @@ enum RewindIntentRunner {
         var query = RewindQuery(question: question, kind: kind, soundsLike: soundsLike, speakAnswer: false)
 
         // A spoken answer to an earlier clarification question.
-        if let pending = PendingClarification.take(), let soundsLike {
+        if let soundsLike, let pending = PendingClarification.take() {
             query = pending.query
             query.clarification = ClarificationAnswer(question: pending.prompt.question, chosenOption: soundsLike)
             query.soundsLike = soundsLike
@@ -27,6 +25,10 @@ enum RewindIntentRunner {
         }
 
         let outcome = await services.rewind.ask(query)
+        guard services.preferences.preferences.responseMode == .spoken else {
+            let message = outcome == .notListening ? outcome.spokenText : "Check Live Rewind in Languify for the result."
+            return .result(dialog: IntentDialog(stringLiteral: message), view: MessageSnippet(text: message))
+        }
         let language = services.preferences.language
         switch outcome {
         case .needsClarification(let prompt, let followUp):
@@ -48,12 +50,25 @@ enum RewindIntentRunner {
 enum PendingClarification {
     private static var value: (prompt: ClarificationPrompt, query: RewindQuery, at: Date)?
 
+    private static var expiry: Task<Void, Never>?
+
+    static func clear() {
+        expiry?.cancel()
+        expiry = nil
+        value = nil
+    }
+
     static func store(prompt: ClarificationPrompt, query: RewindQuery) {
+        clear()
         value = (prompt, query, Date())
+        expiry = Task {
+            do { try await Task.sleep(for: .seconds(120)) } catch { return }
+            clear()
+        }
     }
 
     static func take() -> (prompt: ClarificationPrompt, query: RewindQuery)? {
-        defer { value = nil }
+        defer { clear() }
         guard let value, Date().timeIntervalSince(value.at) < 120 else { return nil }
         return (value.prompt, value.query)
     }
@@ -61,6 +76,7 @@ enum PendingClarification {
 
 /// "Siri, ask Languify what that word meant."
 struct AskWordIntent: AppIntent {
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
     static let title: LocalizedStringResource = "What Did That Word Mean"
     static let description = IntentDescription("Explains the most recent unfamiliar word Languify heard.")
 
@@ -79,6 +95,7 @@ struct AskWordIntent: AppIntent {
 
 /// "Siri, ask Languify what that sentence meant."
 struct AskSentenceIntent: AppIntent {
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
     static let title: LocalizedStringResource = "What Did That Sentence Mean"
     static let description = IntentDescription("Explains the last sentence Languify heard in natural English.")
 
@@ -91,6 +108,7 @@ struct AskSentenceIntent: AppIntent {
 
 /// "Siri, ask Languify what was just said."
 struct ExplainRecentSpeechIntent: AppIntent {
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
     static let title: LocalizedStringResource = "Explain What Was Just Said"
     static let description = IntentDescription("Gives the gist of the recent conversation.")
 
@@ -103,6 +121,7 @@ struct ExplainRecentSpeechIntent: AppIntent {
 
 /// "Siri, ask Languify how to respond."
 struct HowToRespondIntent: AppIntent {
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
     static let title: LocalizedStringResource = "How Do I Respond"
     static let description = IntentDescription("Suggests a natural reply in your heritage language.")
 
@@ -116,6 +135,7 @@ struct HowToRespondIntent: AppIntent {
 
 /// Free-form question, mainly for the Shortcuts app ("Ask Languify" action).
 struct AskLanguifyIntent: AppIntent {
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
     static let title: LocalizedStringResource = "Ask Languify"
     static let description = IntentDescription("Ask anything about the last few seconds of conversation.")
 
@@ -131,6 +151,7 @@ struct AskLanguifyIntent: AppIntent {
 
 /// A spoken answer to Languify's clarification question ("the first one", "madi").
 struct AnswerClarificationIntent: AppIntent {
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
     static let title: LocalizedStringResource = "Answer Languify"
     static let description = IntentDescription("Tells Languify which word you meant.")
 

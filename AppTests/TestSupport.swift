@@ -1,5 +1,6 @@
 import Foundation
 import LanguifyKit
+import Testing
 @testable import Languify
 
 // TEST DOUBLES. Used only by the unit tests in this target.
@@ -12,7 +13,7 @@ final class FakeAudioSource: RewindAudioSource {
 
     func snapshot(lastSeconds: Double, endingAt: TimeInterval) -> AudioSnapshot { audio }
     func beginProcessing() { processingCount += 1 }
-    func endProcessing(answer: String?) {}
+    func endProcessing() {}
 }
 
 /// Returns fixed segments per locale.
@@ -81,7 +82,7 @@ struct RewindHarness {
     let repository: VocabularyRepository
     let service: LiveRewindService
 
-    init(transcriber: FakeTranscriber, consent: Bool = true) {
+    init(transcriber: any SpeechTranscribing, consent: Bool = true) {
         let defaults = UserDefaults(suiteName: "test.\(UUID().uuidString)")!
         preferences = PreferencesStore(defaults: defaults)
         preferences.preferences.language = .malayalam
@@ -123,5 +124,30 @@ enum Fixtures {
          "heard":\(heard),
          "items":\(items ?? defaultItems),"suggested_replies":[],"grammar_note":null,"clarification":\(clarification),"alternatives":[],"uncertainty_note":null}
         """.utf8)
+    }
+}
+
+
+// All URLProtocol fixtures share the same handler. Serialize these suites
+// together so no test can observe another test's request or response.
+@Suite(.serialized)
+struct RewindIntegrationTests {}
+
+/// Unblock the recognizer only after the test changes the session or consent.
+nonisolated final class TranscriptionGate: SpeechTranscribing {
+    private let started = AsyncStream<Void>.makeStream()
+    private let release = AsyncStream<Void>.makeStream()
+
+    func waitForStart() async {
+        for await _ in started.stream { return }
+    }
+
+    func finish() { release.continuation.finish() }
+
+    func transcribe(_ snapshot: AudioSnapshot, localeIdentifier: String) async throws -> [TranscriptSegment] {
+        guard localeIdentifier == "ml-IN" else { return [] }
+        started.continuation.yield(())
+        for await _ in release.stream {}
+        return [TranscriptSegment(text: "madi", start: 0, end: 1)]
     }
 }

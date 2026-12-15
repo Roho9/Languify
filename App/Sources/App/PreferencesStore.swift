@@ -14,8 +14,24 @@ final class PreferencesStore {
         static let installID = "languify.install-id"
     }
 
+    /// Invalidate suspended work even if the user toggles consent back on
+    /// or returns to the original language before a request finishes.
+    private(set) var privacyRevision = UUID()
+    @ObservationIgnored var onChange: ((UserPreferences, UserPreferences) -> Void)?
+
+    func invalidatePrivacyRevision() {
+        privacyRevision = UUID()
+    }
+
     var preferences: UserPreferences {
-        didSet { save(preferences, Key.preferences) }
+        didSet {
+            if oldValue.language != preferences.language
+                || (oldValue.cloudProcessingConsent && !preferences.cloudProcessingConsent) {
+                invalidatePrivacyRevision()
+            }
+            save(preferences, Key.preferences)
+            onChange?(oldValue, preferences)
+        }
     }
 
     var profile: LearnerProfile {

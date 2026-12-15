@@ -2,14 +2,10 @@ import AVFoundation
 import Foundation
 import LanguifyKit
 import Observation
+import UIKit
 
-/// Records one spoken attempt (pronunciation, tutor turn, assessment) and
-/// transcribes it on device. The recording lives only in memory and is
-/// discarded after transcription.
-///
-/// If a Live Rewind session is capturing, it is paused for the attempt and
-/// resumed afterwards, so the learner's practice never enters the rewind
-/// buffer.
+/// An explicit, foreground speaking attempt. Practice never auto-resumes
+/// Live Rewind or competes with it for microphone access.
 @Observable
 final class UtteranceRecorder {
     enum State: Equatable { case idle, recording, transcribing }
@@ -19,88 +15,118 @@ final class UtteranceRecorder {
     private(set) var errorMessage: String?
 
     private let services: AppServices
-    private let capture = AudioCaptureEngine()
+    private var capture: AudioCaptureEngine?
     private let buffer = RollingAudioBuffer(capacitySeconds: 20)
-    private var pausedListening = false
+    private var attempt: UUID?
+    private var timeout: Task<Void, Never>?
+    private var transcription: Task<[TranscriptSegment], Error>?
 
     init(services: AppServices) {
         self.services = services
     }
 
     func start() async {
-        guard state == .idle else { return }
-        errorMessage = nil
-        if AVAudioApplication.shared.recordPermission != .granted {
-            guard await AVAudioApplication.requestRecordPermission() else {
-                errorMessage = ListeningFailure.microphonePermissionDenied.userMessage
-                return
-            }
+        guard state == .idle, attempt == nil else { return }
+        guard !services.listening.state.isSessionActive, services.listening.state != .requestingPermission,
+              services.audioSession.practiceRecorder == nil else {
+            errorMessage = "Stop Live Rewind or other speaking practice before recording."
+            return
         }
-        if services.listening.state.isCapturing {
-            services.listening.pause()
-            pausedListening = true
+        let id = UUID()
+        attempt = id
+        services.audioSession.practiceRecorder = self
+        errorMessage = nil
+        let models = services.speechModels
+        await models.refresh(for: services.preferences.language)
+        guard attempt == id else { return }
+        guard models.isReady(for: services.preferences.language), !Task.isCancelled,
+              UIApplication.shared.applicationState != .background else {
+            errorMessage = "Check on-device speech availability in Profile before recording."
+            cancel()
+            return
+        }
+        let granted = await AVAudioApplication.requestRecordPermission()
+        guard attempt == id else { return }
+        guard granted, !Task.isCancelled, UIApplication.shared.applicationState != .background else {
+            if !granted { errorMessage = ListeningFailure.microphonePermissionDenied.userMessage }
+            cancel()
+            return
         }
         services.delivery.stop()
-        buffer.clear()
         do {
             try services.audioSession.configureForPractice()
-            try capture.start(into: buffer) { [weak self] level in
-                Task { @MainActor in self?.push(level) }
+            let engine = AudioCaptureEngine()
+            capture = engine
+            try engine.start(into: buffer) { [weak self] level in
+                Task { @MainActor in
+                    if self?.attempt == id { self?.push(level) }
+                }
             }
             state = .recording
+            timeout = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(20)) } catch { return }
+                guard self?.attempt == id, self?.state == .recording else { return }
+                self?.cancel()
+                self?.errorMessage = "Practice stopped after 20 seconds. Try a shorter phrase and tap Stop recording."
+            }
         } catch {
             errorMessage = "The microphone couldn't start."
-            restoreListening()
+            cancel()
         }
     }
 
-    /// Stops recording and returns what the recogniser heard, or nil.
     func stopAndTranscribe() async -> TranscriptSegment? {
-        guard state == .recording else { return nil }
-        capture.stop()
+        guard state == .recording, let id = attempt else { return nil }
+        stopMicrophone()
         state = .transcribing
-        defer {
-            buffer.clear()
-            state = .idle
-            levels = Array(repeating: 0, count: levels.count)
-            restoreListening()
-        }
+        defer { if attempt == id { cancel() } }
         let snapshot = buffer.snapshot(lastSeconds: buffer.capacitySeconds)
+        buffer.clear()
         guard snapshot.duration > 0.3, snapshot.rms >= LiveRewindService.silenceThreshold else {
             errorMessage = "I didn't hear anything. Try again a little closer to the phone."
             return nil
         }
+        let locale = services.preferences.language.configuration.speechLocaleIdentifier
+        let task = Task { try await services.transcriber.transcribe(snapshot, localeIdentifier: locale) }
+        transcription = task
         do {
-            let segments = try await services.transcriber.transcribe(snapshot, localeIdentifier: services.preferences.language.configuration.speechLocaleIdentifier)
+            let segments = try await task.value
+            guard attempt == id, !Task.isCancelled else { return nil }
             let text = segments.map(\.text).joined(separator: " ")
+            guard !text.isEmpty else {
+                errorMessage = "I couldn't hear the words clearly. Try again."
+                return nil
+            }
             let confidences = segments.compactMap(\.confidence)
             return TranscriptSegment(
-                text: text,
-                start: 0,
-                end: snapshot.duration,
+                text: text, start: 0, end: snapshot.duration,
                 confidence: confidences.isEmpty ? nil : confidences.reduce(0, +) / Double(confidences.count),
                 alternatives: segments.first?.alternatives ?? []
             )
         } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? "Speech recognition failed."
+            if attempt == id { errorMessage = (error as? LocalizedError)?.errorDescription ?? "Speech recognition failed." }
             return nil
         }
     }
 
     func cancel() {
-        capture.stop()
+        guard attempt != nil else { return }
+        attempt = nil
+        transcription?.cancel()
+        transcription = nil
+        stopMicrophone()
         buffer.clear()
         state = .idle
-        restoreListening()
+        services.audioSession.practiceRecorder = nil
     }
 
-    private func restoreListening() {
-        if pausedListening {
-            pausedListening = false
-            services.listening.resume()
-        } else if !services.listening.state.isSessionActive {
-            services.audioSession.deactivate()
-        }
+    private func stopMicrophone() {
+        timeout?.cancel()
+        timeout = nil
+        capture?.stop()
+        capture = nil
+        levels = Array(repeating: 0, count: levels.count)
+        if services.audioSession.practiceRecorder === self { services.audioSession.deactivate() }
     }
 
     private func push(_ level: Float) {

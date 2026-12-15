@@ -17,6 +17,8 @@ struct RewindQuery: Equatable {
     var askedAt: TimeInterval = ProcessInfo.processInfo.systemUptime
     /// Siri speaks its own dialog, so Languify should not also speak.
     var speakAnswer: Bool = true
+    /// Cached transcripts belong to one session.
+    var sessionID: UUID?
 }
 
 struct RewindLatency: Equatable {
@@ -48,13 +50,13 @@ enum RewindOutcome: Equatable {
     case quotaExceeded(resetsAt: Date?)
     case failed(message: String, transcript: RewindTranscript?, retryable: Bool)
 
-    /// One or two sentences suitable for Siri or the Live Activity.
+    /// Siri may speak this only in the explicit Spoken mode.
     var spokenText: String {
         switch self {
         case .answered(let a): a.explanation.spokenSummary
         case .needsClarification(let prompt, _): prompt.question
         case .noSpeech: "I didn't catch any speech in the last few seconds."
-        case .notListening: "Languify isn't listening right now. Say \u{201C}Start Languify\u{201D} first."
+        case .notListening: "Open Live Rewind and start listening first."
         case .speechModelMissing: "The speech model for this language isn't downloaded yet. Open Languify to finish setup."
         case .needsCloudConsent: "I transcribed it on your phone. Open Languify to allow explanations."
         case .quotaExceeded: "You've used today's free questions. Open Languify for more."
@@ -69,7 +71,7 @@ protocol RewindAudioSource: AnyObject {
     var isSessionActive: Bool { get }
     func snapshot(lastSeconds: Double, endingAt: TimeInterval) -> AudioSnapshot
     func beginProcessing()
-    func endProcessing(answer: String?)
+    func endProcessing()
 }
 
 extension ListeningSessionManager: RewindAudioSource {
@@ -85,12 +87,17 @@ extension ListeningSessionManager: RewindAudioSource {
 /// parallel) -> AI explanation over text only -> validation -> delivery ->
 /// vocabulary journal.
 ///
-/// Privacy: audio never leaves the device. Only the transcript of the rewind
-/// window is sent, and only with the learner's consent. The audio snapshot is
-/// a local copy released when this call returns.
+/// Audio never leaves the device. An authorised request contains the text
+/// window, question and optional context, self-assessment and recent words.
+/// Stop invalidates cached text and cancels recognition and network tasks.
 @Observable
 final class LiveRewindService {
-    private(set) var isWorking = false
+    /// A shared outcome lets the user open Rewind after a private Siri request.
+    private(set) var latestOutcome: RewindOutcome?
+    private(set) var latestQuery: RewindQuery?
+    private(set) var sessionID = UUID()
+    private var requests: [UUID: Task<RewindOutcome, Never>] = [:]
+    var isWorking: Bool { !requests.isEmpty }
     private(set) var stage: String?
     /// Answers from this session, newest first. Memory only; cleared when the session ends.
     private(set) var recentAnswers: [RewindAnswer] = []
@@ -126,18 +133,45 @@ final class LiveRewindService {
     }
 
     func clearSessionHistory() {
+        sessionID = UUID()
+        for request in requests.values { request.cancel() }
+        if isWorking { session.endProcessing() }
+        requests.removeAll()
+        latestOutcome = nil
+        latestQuery = nil
+        stage = nil
         recentAnswers.removeAll()
+        PendingClarification.clear()
+        delivery.stop()
     }
 
-    func ask(_ query: RewindQuery) async -> RewindOutcome {
-        isWorking = true
-        session.beginProcessing()
-        defer {
-            isWorking = false
+    func ask(_ input: RewindQuery) async -> RewindOutcome {
+        guard session.isSessionActive, !Task.isCancelled else { return .notListening }
+        if let id = input.sessionID, id != sessionID { return .notListening }
+        if input.transcript != nil {
+            guard input.sessionID == sessionID, input.transcript?.languageCode == preferences.language.rawValue else {
+                return .notListening
+            }
+        }
+        var query = input
+        query.sessionID = sessionID
+        if !isWorking { session.beginProcessing() }
+        let id = UUID()
+        let request = Task { [query] in await self.run(query) }
+        requests[id] = request
+        let outcome = await withTaskCancellationHandler {
+            await request.value
+        } onCancel: {
+            request.cancel()
+        }
+        guard requests.removeValue(forKey: id) != nil else { return .notListening }
+        if !isWorking {
+            session.endProcessing()
             stage = nil
         }
-        let outcome = await run(query)
-        session.endProcessing(answer: outcome.liveActivitySummary)
+        guard isCurrent(query) else { return .notListening }
+        latestQuery = query
+        latestOutcome = outcome
         if query.speakAnswer, case .answered(let answer) = outcome {
             delivery.deliver(summary: answer.explanation.spokenSummary)
         } else if query.speakAnswer, case .needsClarification(let prompt, _) = outcome {
@@ -146,7 +180,12 @@ final class LiveRewindService {
         return outcome
     }
 
+    private func isCurrent(_ query: RewindQuery) -> Bool {
+        !Task.isCancelled && session.isSessionActive && sessionID == query.sessionID
+    }
+
     private func run(_ query: RewindQuery) async -> RewindOutcome {
+        guard isCurrent(query) else { return .notListening }
         let started = clock.now
         let language = preferences.language
         let prefs = preferences.preferences
@@ -177,7 +216,10 @@ final class LiveRewindService {
         }
 
         // 2. Consent and quota, checked before any cloud call.
-        guard prefs.cloudProcessingConsent else { return .needsCloudConsent(transcript) }
+        guard isCurrent(query), preferences.language == language else { return .notListening }
+        guard prefs.cloudProcessingConsent, preferences.preferences.cloudProcessingConsent else {
+            return .needsCloudConsent(transcript)
+        }
         if case .quotaExhausted = subscriptions.resolver.check(.rewindQuestion, feature: .liveRewind, ledger: preferences.ledger, now: Date()) {
             return .quotaExceeded(resetsAt: nil)
         }
@@ -208,7 +250,9 @@ final class LiveRewindService {
             return .failed(message: "Something went wrong getting the explanation.", transcript: transcript, retryable: true)
         }
         let explanationTime = clock.now - t1
-        preferences.ledger.record(.rewindQuestion, at: Date())
+        guard isCurrent(query), preferences.language == language, preferences.preferences.cloudProcessingConsent else {
+            return .notListening
+        }
 
         // 4. Validate before showing, speaking or saving anything.
         let validated: ExplanationValidator.Result
@@ -227,13 +271,11 @@ final class LiveRewindService {
         }
 
         // 5. Learning side effects.
+        preferences.ledger.record(.rewindQuestion, at: Date())
         preferences.profile.record(.askedForMeaning)
         var saved: [UUID] = []
-        if prefs.autoSaveVocabulary, explanation.status == .answered || explanation.status == .uncertain, !explanation.items.isEmpty {
-            // Uncertain readings are saved only when the learner confirms; see ExplanationCard.
-            if explanation.status == .answered {
-                saved = repo.save(explanation.items, language: language, heard: explanation.heard, fallbackContext: transcript.lastUtterance, source: .liveRewind).map(\.id)
-            }
+        if preferences.preferences.autoSaveVocabulary, explanation.status == .answered, !explanation.items.isEmpty {
+            saved = repo.save(explanation.items, language: language, heard: explanation.heard, fallbackContext: transcript.lastUtterance, source: .liveRewind).map(\.id)
         }
 
         let latency = RewindLatency(transcription: transcriptionTime, explanation: explanationTime, total: clock.now - started)
@@ -271,17 +313,8 @@ final class LiveRewindService {
 
     /// Saves words from an uncertain answer after the learner confirms them.
     func saveConfirmed(_ answer: RewindAnswer) -> [UUID] {
-        repository().save(answer.explanation.items, language: preferences.language, heard: answer.explanation.heard, fallbackContext: answer.transcript.lastUtterance, source: .liveRewind).map(\.id)
-    }
-}
-
-extension RewindOutcome {
-    var liveActivitySummary: String? {
-        if case .answered(let a) = self {
-            if let item = a.explanation.items.first { return "\(item.transliteration): \(item.englishMeaning)" }
-            return a.explanation.heard?.englishNatural
-        }
-        return nil
+        guard isCurrent(answer.query), preferences.language.rawValue == answer.transcript.languageCode else { return [] }
+        return repository().save(answer.explanation.items, language: preferences.language, heard: answer.explanation.heard, fallbackContext: answer.transcript.lastUtterance, source: .liveRewind).map(\.id)
     }
 }
 

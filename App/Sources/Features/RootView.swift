@@ -59,13 +59,14 @@ private struct ListeningAccessoryModifier: ViewModifier {
 /// Floating Liquid Glass accessory shown above the tab bar whenever a session
 /// is active, so listening status and Stop are reachable from every tab.
 struct ListeningAccessory: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppServices.self) private var services
 
     var body: some View {
         let listening = services.listening
         HStack(spacing: 12) {
             Image(systemName: listening.state.isCapturing ? "waveform" : "pause.circle")
-                .symbolEffect(.variableColor.iterative, isActive: listening.state.isCapturing)
+                .symbolEffect(.variableColor.iterative, isActive: listening.state.isCapturing && !reduceMotion)
                 .foregroundStyle(.tint)
             VStack(alignment: .leading, spacing: 0) {
                 Text(statusText(listening.state)).font(.subheadline.weight(.semibold))
@@ -77,13 +78,13 @@ struct ListeningAccessory: View {
             Button {
                 services.selectedTab = .rewind
             } label: {
-                Image(systemName: "questionmark.bubble")
+                Image(systemName: "questionmark.bubble").frame(minWidth: 44, minHeight: 44)
             }
             .accessibilityLabel("Ask about what was just said")
             Button(role: .destructive) {
                 Task { await listening.stop() }
             } label: {
-                Image(systemName: "stop.fill")
+                Image(systemName: "stop.fill").frame(minWidth: 44, minHeight: 44)
             }
             .accessibilityLabel("Stop listening")
         }
@@ -94,7 +95,7 @@ struct ListeningAccessory: View {
     private func statusText(_ state: ListeningSessionState) -> String {
         switch state {
         case .listening: "Listening"
-        case .processing: "Thinking\u{2026}"
+        case .processing: "Listening and thinking"
         case .paused: "Paused"
         case .interrupted: "Mic in use by iOS"
         default: "Starting\u{2026}"
