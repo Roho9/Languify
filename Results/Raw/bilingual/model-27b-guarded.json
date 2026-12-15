@@ -1,0 +1,140 @@
+{
+  "commit": "5a42659dae8f2eefd5a317409a009054deefa0f0",
+  "model": "gemma3:27b",
+  "digest": "6be2e2ba6843b9255820e2de2cbbe75cfdef0294ac7a531572e654d6e0eefe7d",
+  "synthetic": true,
+  "humanReviewed": false,
+  "rows": [
+    {
+      "language": "ta",
+      "text": "enakku romba pasikkuthu saapida polaamaa",
+      "target": "pasikkuthu",
+      "spelling": "பசிக்குது",
+      "gloss": "hungry",
+      "ms": 27327,
+      "path": "model_with_phonetic_hint",
+      "status": "answered",
+      "spoken_summary": "They said 'pasikkuthu', which means 'I feel like eating'. It's a casual way of saying you're getting hungry.",
+      "items": [
+        {
+          "native_script": "பசிக்கிறது",
+          "transliteration": "pasikkirathu",
+          "english_meaning": "to feel hungry",
+          "register": "informal"
+        }
+      ]
+    },
+    {
+      "language": "ml",
+      "text": "enikku nalla vishappundu namukku kazhikkaam",
+      "target": "vishappundu",
+      "spelling": "വിശപ്പുണ്ട്",
+      "gloss": "hungry",
+      "ms": 18580,
+      "path": "model_with_phonetic_hint",
+      "status": "uncertain",
+      "spoken_summary": "I’m unsure about that meaning. Could you check the word with the speaker?",
+      "items": []
+    },
+    {
+      "language": "ta",
+      "text": "meeting mudinjathum veettukku varen",
+      "target": "mudinjathum",
+      "spelling": "முடிஞ்சதும்",
+      "gloss": "as soon as it ends",
+      "ms": 16464,
+      "path": "model_with_phonetic_hint",
+      "status": "answered",
+      "spoken_summary": "'Mudinjathum' means 'as soon as it finished'. They said they came straight home after the meeting ended.",
+      "items": [
+        {
+          "native_script": "முடிஞ்சதும்",
+          "transliteration": "mudinjathum",
+          "english_meaning": "as soon as it finished",
+          "register": "neutral"
+        }
+      ]
+    },
+    {
+      "language": "ml",
+      "text": "meeting kazhinjaal udane veettil varaam",
+      "target": "kazhinjaal",
+      "spelling": "കഴിഞ്ഞാൽ",
+      "gloss": "when it ends",
+      "ms": 17090,
+      "path": "model_with_phonetic_hint",
+      "status": "answered",
+      "spoken_summary": "Kazhinjaal means 'after it's over' or 'once it's finished'. They said 'after the meeting, let's come home'.",
+      "items": [
+        {
+          "native_script": "കഴിഞ്ഞാൽ",
+          "transliteration": "kazhinjaal",
+          "english_meaning": "after it's over",
+          "register": "neutral"
+        }
+      ]
+    },
+    {
+      "language": "ta",
+      "text": "paatti neenga saaptingalaa",
+      "target": "neenga",
+      "spelling": "நீங்க",
+      "gloss": "you (respectful)",
+      "ms": 18090,
+      "path": "model_with_phonetic_hint",
+      "status": "answered",
+      "spoken_summary": "'Neenga' is the polite form of 'you' in Tamil. Your grandmother was asking if you were eating.",
+      "items": [
+        {
+          "native_script": "நீங்க",
+          "transliteration": "neenga",
+          "english_meaning": "you (polite)",
+          "register": "neutral"
+        }
+      ]
+    },
+    {
+      "language": "ml",
+      "text": "ammachi ningal chaaya kudicho",
+      "target": "ningal",
+      "spelling": "നിങ്ങൾ",
+      "gloss": "you (respectful)",
+      "ms": 17436,
+      "path": "model_with_phonetic_hint",
+      "status": "answered",
+      "spoken_summary": "'Ningal' means 'you' – it's a polite way to say 'you' in Malayalam. They were asking if you wanted tea.",
+      "items": [
+        {
+          "native_script": "നിങ്ങൾ",
+          "transliteration": "ningal",
+          "english_meaning": "you (polite)",
+          "register": "neutral"
+        }
+      ]
+    },
+    {
+      "language": "ta",
+      "text": "innikki office pogala",
+      "target": "mazhai",
+      "spelling": null,
+      "gloss": "absent",
+      "ms": 10248,
+      "path": "model",
+      "status": "needs_clarification",
+      "spoken_summary": "It sounded like you heard something similar to 'mazhai', which means rain. But the speaker actually said something else. Were you asking about the last word they said, 'pogala'?",
+      "items": []
+    },
+    {
+      "language": "ml",
+      "text": "innu office poyilla",
+      "target": "mazha",
+      "spelling": null,
+      "gloss": "absent",
+      "ms": 17033,
+      "path": "model",
+      "status": "uncertain",
+      "spoken_summary": "It sounds like you thought they said 'mazha', which means rain. But the recogniser heard 'poyilla', which is a bit different. Could you have misheard?",
+      "items": []
+    }
+  ]
+}

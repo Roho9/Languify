@@ -12,15 +12,16 @@ Ollama with Gemma 3 is the local development default. The Claude adapter uses th
 
 ## Bilingual diagnostic, 2026-12-15
 
-[Raw pilot runs](../Results/Raw/bilingual/) use eight invented text examples per model, four per language, including code-switching, polite address and a requested word absent from the transcript. One local run per model, no native-speaker scoring. Timings are wall-clock medians across all attempts including errors and clarifications. Both runs precede the latest validators.
+[Raw pilot runs](../Results/Raw/bilingual/) use eight invented text examples per model, four per language, including code-switching, polite address and a requested word absent from the transcript. One local run per model, no native-speaker scoring. Timings are wall-clock medians across all attempts including errors and clarifications. The first two runs precede the latest validators.
 
 | Model | Median | Outcomes | Observed concern |
 |---|---|---|---|
 | Gemma 3 12B | 12.98 s | 6 answered, 1 clarification, 1 error | Spoken summaries for Tamil and Malayalam hunger examples contradicted the card glosses. |
 | Gemma 3 27B | 18.43 s | 6 answered, 1 clarification, 1 uncertain | Malayalam *vishappundu* received an apparently confident “beneficial” interpretation in a meal context. |
+| Gemma 3 27B after validation changes | 17.26 s | 5 answered, 1 clarification, 2 uncertain | The Malayalam hunger case now abstains. Review tense and assumptions about who is speaking. |
 | Claude | Unmeasured | SDK test doubles only | Credentials, approved budget and a live comparison are outstanding. |
 
-These examples motivated narrow abstention checks and consistent word-card playback. The guards detect specific contradictions, without establishing general accuracy. The [historical pilot](benchmarks/PerformanceBaselines.md) used different inputs. Offline replay of 98 archived Tamil responses admitted 94 and rejected 4 on script checks. Replay cannot measure current model quality.
+This small uncontrolled run does not establish a latency improvement. These examples motivated narrow abstention checks and consistent word-card playback. The guards detect specific contradictions, without establishing general accuracy. The [historical pilot](benchmarks/PerformanceBaselines.md) used different inputs. Offline replay of 98 archived Tamil responses admitted 94 and rejected 4 on script checks. Replay cannot measure current model quality.
 
 Run from `backend/` with already installed local models. Record new results separately with model digest, Git SHA and prompt version.
 
