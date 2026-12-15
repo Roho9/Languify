@@ -1,92 +1,36 @@
 # Setup
 
-## Requirements
+Use Xcode 26 with an installed iOS 26 simulator runtime, XcodeGen and Node 22.17.1 or a reviewed later 22.x patch. The app targets iPhone. No signing, account, microphone or backend is required for the simulator’s offline journeys.
 
-- macOS with Xcode 26 or newer (built with Xcode 26.6, iOS 26.5 SDK)
-- XcodeGen (`brew install xcodegen`)
-- Node 22 for the backend
-- An iPhone on iOS 26 for anything involving the microphone, speech models, Siri or AirPods. The Simulator has no Tamil/Malayalam speech models.
-- An Apple Developer Program membership for Sign in with Apple, iCloud sync and in-app purchase on device. A free team can still build and run the core app (see below).
-- For AI features, either Ollama with a local model (free, the default) or an Anthropic API key.
+## Local app
 
-## 1. Generate and open the project
-
-```bash
-cd Languify
-cp Config/Local.xcconfig.example Config/Local.xcconfig   # then edit it
+```sh
 xcodegen generate
 open Languify.xcodeproj
 ```
 
-`Config/Local.xcconfig` (git-ignored):
+Choose the Languify scheme. Select Tamil or Malayalam and try a reply on the language step. You can also finish setup with permissions off and use Learn → Family replies. Save a word, review it and check Profile → Your data. For the automated simulator suite run `scripts/test-ios.sh`. The script disables service access and uses isolated storage.
 
-```
-DEVELOPMENT_TEAM = <your team id>
-LANGUIFY_API_BASE_URL = http:/$()/192.168.1.20:8787     // your Mac's LAN IP while developing
-// LANGUIFY_ENTITLEMENTS = App/Resources/Languify-Basic.entitlements   // free team: no SIWA / iCloud
-```
+## Development server
 
-The `$()` keeps xcconfig from treating `//` as a comment.
-
-## 2. Capabilities
-
-With a paid team, enable these for `app.languify.Languify` in the developer portal (Xcode's automatic signing does this for you):
-
-- Sign in with Apple
-- iCloud with CloudKit, container `iCloud.app.languify.Languify`
-- Push Notifications (CloudKit sync uses silent pushes)
-- In-App Purchase
-
-Already in `Info.plist`: microphone and speech usage descriptions, `UIBackgroundModes` `audio` and `remote-notification`, `NSSupportsLiveActivities`. The widget extension `app.languify.Languify.Widgets` hosts the Live Activity.
-
-Siri needs no entitlement for App Shortcuts. They appear after the first launch.
-
-## 3. Backend and AI credentials
-
-```bash
+```sh
 cd backend
-npm install
-cp .env.example .env
-# LANGUIFY_TOKEN_SECRET: openssl rand -base64 48
-# Free local AI (default): brew install ollama && brew services start ollama && ollama pull gemma3:27b
-# Or paid: AI_PROVIDER=claude and ANTHROPIC_API_KEY from console.anthropic.com (server only, never in the app)
-npm run dev
+npm ci
+cp -n .env.example .env
 ```
 
-Point `LANGUIFY_API_BASE_URL` at it and rebuild. Without a URL, the app runs fully on device and AI features say "not configured" instead of producing fake answers.
+Replace the development token secret with at least 32 random bytes. Use a local generator such as `openssl rand -base64 48` and keep it out of Git and logs. Match the template’s 55,000 ms Ollama timeout and 3,000 ms maximum queue wait. The development store defaults to memory. Use a private writable SQLite path to test restarts. `APP_STORE_ENVIRONMENT=Xcode` belongs only in development.
 
-## 4. Run on a physical iPhone
+Install and run Ollama with a local model, then run `npm run dev`. The default model is Gemma 3 27B. Check `http://127.0.0.1:8787/healthz` from the Mac. For a device, set HOST to the Mac’s trusted LAN interface instead of the loopback default. Keep the model server on loopback. Prefer a private HTTPS endpoint. HTTP development is for invented inputs only, subject to iOS network policy.
 
-1. Select your iPhone and run the `Languify` scheme.
-2. Onboarding: choose a language, then on the last step allow the microphone and download the speech models (Wi-Fi recommended).
-3. Turn on **Allow AI explanations** in onboarding or Settings, Privacy.
+From the repository root copy `Config/Local.xcconfig.example` to `Config/Local.xcconfig` without replacing an existing configuration. Set the team, URL, processor and retention together. Use `https:/$()/` before the hostname so xcconfig preserves the slashes. An omitted URL or provider disables online features. For a personal team use the Basic entitlements override and disable the account and StoreKit flags. Regenerate with XcodeGen and rebuild. Keep API credentials only on the server.
 
-## 5. Try Live Rewind
+## Hardware and distribution
 
-1. Rewind tab, Start Listening. The Live Activity appears.
-2. Have someone say a Tamil or Malayalam sentence near the phone (or play a recording).
-3. Tap **That word** or **That sentence**. The card shows the explanation; the word appears in Vocabulary.
-4. Connect AirPods and repeat with Adaptive mode to hear the answer privately.
+Use an iOS 26 iPhone. Check Profile → Speech models for the selected language. Download the required model when offered. Start with invented speech, obtain agreement and choose Silent. Start Rewind in the foreground, confirm, grant the microphone permission and ask after speaking. First verify local transcription with AI off. Then check the disclosure and allow text sharing only if the participant agrees. Stop and check the mic indicator. Record the result in the [device matrix](DEVICE_VALIDATION.md).
 
-## 6. Try Siri and AirPods
+A start shortcut opens the app. Test Siri with [the supported alternatives](SIRI_COMMANDS.md). Never promise locked capture, seamless microphone sharing or headphone routing based on a simulator.
 
-1. Start a session, lock the phone.
-2. "Siri, ask Languify what that word meant". Siri should speak the answer through the AirPods.
-3. "Siri, stop Languify".
+The guest distribution configuration uses `App/Resources/Languify-Guest.entitlements`. CloudKit and push require a provisioned container and signed device validation. Local StoreKit prices are test data. Keep Apple account linking and purchases disabled in distribution. Distribution settings come from an ignored `Config/Distribution.xcconfig` based on the example. See [deployment](PRODUCTION_DEPLOYMENT.md) and [release gates](RELEASE_CHECKLIST.md) before attempting an archive.
 
-Record results in `docs/TESTING_CHECKLIST.md`.
-
-## 7. Subscriptions
-
-- Local: the `Languify` scheme uses `App/Resources/Languify.storekit` (monthly and annual in one group, 1-week free trial). Prices there are test values only; real prices are set in App Store Connect and read at runtime.
-- Backend: `APP_STORE_ENVIRONMENT=Xcode` accepts Xcode-signed test transactions.
-- Sandbox/TestFlight: create the same product ids (`app.languify.premium.monthly`, `app.languify.premium.annual`) in App Store Connect, set `APP_STORE_ENVIRONMENT=Sandbox` and `APPLE_ROOT_CERTS_DIR`.
-
-## 8. Tests
-
-```bash
-(cd Packages/LanguifyKit && swift test)        # core logic, 64 tests
-(cd backend && npm test)                       # API, 20 tests
-xcodebuild test -project Languify.xcodeproj -scheme Languify \
-  -destination 'platform=iOS Simulator,name=iPhone 17 Pro'   # 22 unit + 4 UI tests
-```
+Follow [the checks in AGENTS.md](../AGENTS.md) for each candidate.

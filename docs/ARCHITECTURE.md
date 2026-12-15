@@ -50,11 +50,11 @@ flowchart LR
     ASR --> Consent{Cloud consent<br/>and quota?}
     Consent -- no --> Local[Show transcript only]
     Consent -- yes --> API[Backend /v1/rewind/explain<br/>text only]
-    API --> LLM[Claude, structured output]
+    API --> LLM[Ollama or Claude, structured output]
     LLM --> Valid[Server + client validation<br/>script by Unicode block]
     Valid --> Clar{Ambiguous?}
     Clar -- yes --> Q[Ask a short clarification<br/>reuse transcript]
-    Clar -- no --> Out[Speak if policy allows<br/>show card, Live Activity]
+    Clar -- no --> Out[Speak if policy allows<br/>show card in app]
     Out --> Journal[(Vocabulary journal<br/>word + one sentence)]
 ```
 
@@ -63,7 +63,7 @@ Design choices:
 - **Transcribe on demand, not continuously.** Transcribing the whole conversation would mean holding a transcript of everything said. Instead audio sits in the ring buffer and only the window the learner asks about is transcribed. Measured transcription speed (about 0.5 s for a sentence on Apple silicon) makes this fast enough.
 - **Text, not audio, leaves the device.** The model sees the transcript of the requested window. This is both the privacy boundary and the reason the backend never handles audio.
 - **Two recognisers in parallel.** The heritage model already keeps English words in code-switched speech; the `en-IN` pass is a cross-check. A failing English pass never blocks an answer.
-- **The question's timestamp bounds the window.** `snapshot(endingAt:)` excludes audio captured after the learner asked, so their own voice is not analysed.
+- **The question timestamp bounds the window.** `snapshot(endingAt:)` excludes audio captured after the learner asked, subject to actual capture and interruption timing.
 - **Interruptions keep the buffer.** When Siri or a call takes the mic, capture stops but the buffer stays, which is exactly what a Siri question needs.
 - **Confidence is never invented.** Recogniser confidences come from `transcriptionConfidence`; the AI is instructed never to output numbers, and the UI marks low-confidence segments with an icon rather than a percentage.
 - **Clarify instead of guessing.** The response contract has a `needs_clarification` status with options, and an `uncertain` status with alternatives. Uncertain answers are not auto-saved.
@@ -95,11 +95,13 @@ Invalid events are rejected by `ListeningStateMachine` rather than producing inc
 
 ## Data model
 
-`VocabularyEntry` (SwiftData) stores the word in native script and transliteration, English and contextual meaning, pronunciation hint, register, usage/cultural/regional notes, one example, the single sentence it was heard in, source, timestamps, encounter count, favorite and mastery flags, the learner's corrections (with the original AI meaning kept), and FSRS state (stability, difficulty, due date, counts). `ReviewRecord` stores each review grade. Every property has a default and there are no unique constraints, so CloudKit sync can be enabled without migration. De-duplication uses `VocabularyKey` (native script if present, otherwise normalised romanisation).
+`VocabularyEntry` (SwiftData) stores the word in native script and transliteration, English and contextual meaning, pronunciation hint, register, usage/cultural/regional notes, one example, the single sentence it was heard in, source, timestamps, encounter count, favorite and mastery flags, the learner's corrections (with the original AI meaning kept), and FSRS state (stability, difficulty, due date, counts). `ReviewRecord` stores each review grade. Every property has a default and there are no unique constraints, supporting an optional private CloudKit store. Verify actual migration and synchronization on hardware. De-duplication uses `VocabularyKey` (native script if present, otherwise normalised romanisation).
 
 Preferences, the learner profile and the local usage ledger are small JSON documents in `UserDefaults`. Tokens live in the Keychain (`AfterFirstUnlockThisDeviceOnly`, so Siri can use them while locked).
 
 ## Identity, sync and monetization
+
+The proposed distribution build is guest-only with purchases disabled. The Apple and StoreKit flows below are for configured development builds. [Architecture decisions](ARCHITECTURE_DECISIONS.md) describe the deployment and consent boundaries.
 
 - **Guest first.** Each install gets an anonymous id and a backend token. No account is needed for anything.
 - **Sign in with Apple** links the install to a stable user on the backend, which merges the guest's usage and entitlement. It is an identity for quotas and subscriptions only.

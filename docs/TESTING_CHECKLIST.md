@@ -23,6 +23,7 @@ Device: ______ iOS: ______ AirPods: ______ Build: ______ Date: ______
 | A13 | Disable AI during ASR, change language and delete while a request is running | No stale upload or journal repopulation. Recheck after relaunch |
 | A14 | Enable suggestions and try normal Stop, widget Stop and Stop and suggest words | Only explicit suggestion action sends final text. No audio payload. Stop ends capture immediately |
 | A15 | Leave speaking practice during prompt, capture or recognition. Also let the 20 second timer expire | No recording outside the practice screen, delayed result or automatic Live Rewind start |
+| A16 | Extend 30 to 120 seconds, enable automatic saving or enable suggestions while listening | End the session. Fresh participant agreement is required before restarting | |
 
 ## B. Siri
 
