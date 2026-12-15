@@ -1,0 +1,8 @@
+// Copy as Distribution.xcconfig. Public configuration only, no secrets.
+// Use https:/$()/ before the hostname in URL values.
+DEVELOPMENT_TEAM =
+LANGUIFY_API_BASE_URL =
+LANGUIFY_PRIVACY_URL =
+LANGUIFY_SUPPORT_URL =
+LANGUIFY_AI_PROVIDER =
+LANGUIFY_AI_RETENTION =

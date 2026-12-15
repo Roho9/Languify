@@ -23,6 +23,7 @@ final class SubscriptionStore {
 
     init(api: LanguifyAPIClient) {
         self.api = api
+        guard AppConfiguration.storeEnabled else { return }
         updatesTask = Task { [weak self] in
             for await update in Transaction.updates {
                 if case .verified(let transaction) = update {
@@ -37,6 +38,7 @@ final class SubscriptionStore {
 
     func load() async {
         if let remote = try? await api.fetchCatalog() { catalog = remote }
+        guard AppConfiguration.storeEnabled else { return }
         do {
             products = try await Product.products(for: catalog.premiumProductIds)
                 .sorted { ($0.subscription?.subscriptionPeriod.unit == .year ? 1 : 0) < ($1.subscription?.subscriptionPeriod.unit == .year ? 1 : 0) }
@@ -48,6 +50,9 @@ final class SubscriptionStore {
     }
 
     func purchase(_ product: Product) async {
+        guard AppConfiguration.storeEnabled, !isPurchasing,
+              products.contains(where: { $0.id == product.id }) else { return }
+        purchaseError = nil
         isPurchasing = true
         defer { isPurchasing = false }
         do {
@@ -67,11 +72,12 @@ final class SubscriptionStore {
             }
         } catch {
             purchaseError = "The purchase didn't complete."
-            Log.store.error("Purchase failed: \(error.localizedDescription, privacy: .public)")
+            Log.store.error("Purchase failed")
         }
     }
 
     func restore() async {
+        guard AppConfiguration.storeEnabled else { return }
         do {
             try await AppStore.sync()
         } catch {
@@ -87,7 +93,7 @@ final class SubscriptionStore {
         for await result in Transaction.currentEntitlements {
             guard case .verified(let transaction) = result,
                   catalog.premiumProductIds.contains(transaction.productID),
-                  transaction.revocationDate == nil
+                  !transaction.isUpgraded, transaction.revocationDate == nil
             else { continue }
             signed.append(result.jwsRepresentation)
             if best == nil || (transaction.expirationDate ?? .distantFuture) > (best?.expirationDate ?? .distantPast) {

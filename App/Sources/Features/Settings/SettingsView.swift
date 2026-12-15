@@ -6,6 +6,8 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(AppServices.self) private var services
+    @State private var reminderFailed = false
+    @State private var reminderPending = false
     @State private var showPaywall = false
     @State private var showManageSubscriptions = false
 
@@ -13,20 +15,24 @@ struct SettingsView: View {
         @Bindable var prefs = services.preferences
         NavigationStack {
             Form {
-                Section {
-                    AccountRow()
-                    HStack {
-                        Label(services.subscriptions.tier == .premium ? "Premium" : "Free", systemImage: services.subscriptions.tier == .premium ? "crown.fill" : "person")
-                        Spacer()
-                        if services.subscriptions.tier == .premium {
-                            Button("Manage") { showManageSubscriptions = true }
-                        } else {
-                            Button("Upgrade") { showPaywall = true }
+                if AppConfiguration.accountEnabled {
+                    Section("Account") { AccountRow() }
+                }
+                if AppConfiguration.storeEnabled {
+                    Section("Subscription") {
+                        HStack {
+                            Label(services.subscriptions.tier == .premium ? "Premium" : "Free", systemImage: services.subscriptions.tier == .premium ? "crown.fill" : "person")
+                            Spacer()
+                            if services.subscriptions.tier == .premium {
+                                Button("Manage") { showManageSubscriptions = true }
+                            } else {
+                                Button("Upgrade") { showPaywall = true }
+                            }
                         }
                     }
-                    UsageRow()
-                } header: {
-                    Text("Account")
+                }
+                if AppConfiguration.apiBaseURL != nil {
+                    Section { UsageRow() } footer: { Text("On this device. Counts reset at midnight UTC.") }
                 }
 
                 Section("Language") {
@@ -58,26 +64,50 @@ struct SettingsView: View {
 
                 Section {
                     Toggle("Save asked-about words automatically", isOn: $prefs.preferences.autoSaveVocabulary)
-                    Toggle("Suggest words after a session", isOn: $prefs.preferences.proactiveSuggestions)
-                        .disabled(!services.subscriptions.resolver.has(.proactiveSuggestions))
+                    NavigationLink("Learning goals") {
+                        List(LearningGoal.allCases) { goal in
+                            Toggle(goal.label, isOn: Binding(
+                                get: { prefs.preferences.goals.contains(goal) },
+                                set: { selected in
+                                    if selected { prefs.preferences.goals.insert(goal) }
+                                    else { prefs.preferences.goals.remove(goal) }
+                                }
+                            ))
+                        }
+                        .navigationTitle("Learning goals")
+                    }
+                    if services.subscriptions.resolver.has(.proactiveSuggestions) {
+                        Toggle("Offer word suggestions", isOn: $prefs.preferences.proactiveSuggestions)
+                            .disabled(!prefs.preferences.cloudProcessingConsent)
+                        Text("Choose Stop and suggest words in Rewind to share the last transcript and recent words. Stop alone shares nothing.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                     Toggle("Daily practice reminder", isOn: Binding(
                         get: { prefs.preferences.dailyReminder },
                         set: { enabled in
-                            Task {
-                                if enabled {
-                                    prefs.preferences.dailyReminder = await ReminderScheduler.enable(hour: prefs.preferences.reminderHour)
-                                } else {
-                                    ReminderScheduler.disable()
-                                    prefs.preferences.dailyReminder = false
-                                }
+                            if enabled { schedule(hour: prefs.preferences.reminderHour) }
+                            else {
+                                ReminderScheduler.disable()
+                                prefs.preferences.dailyReminder = false
+                                reminderFailed = false
                             }
                         }
-                    ))
-                } header: {
-                    Text("Learning")
-                } footer: {
-                    Text("Suggestions (Premium) look at the last rewind window when you stop a session, and only if AI explanations are allowed. They never interrupt a conversation.")
-                }
+                    )).disabled(reminderPending)
+                    if prefs.preferences.dailyReminder {
+                        Picker("Reminder time", selection: Binding(
+                            get: { prefs.preferences.reminderHour }, set: { schedule(hour: $0) }
+                        )) {
+                            ForEach(0..<24, id: \.self) { hour in
+                                if let date = Calendar.current.date(bySettingHour: hour, minute: 0, second: 0, of: Date()) {
+                                    Text(date, style: .time).tag(hour)
+                                }
+                            }
+                        }.disabled(reminderPending)
+                    }
+                    if reminderFailed {
+                        Text("Couldn’t schedule a reminder. Check notification access in iPhone Settings.").foregroundStyle(.secondary)
+                    }
+                } header: { Text("Learning") }
 
                 Section {
                     NavigationLink { PrivacyView() } label: { Label("Privacy & consent", systemImage: "lock.shield") }
@@ -88,16 +118,63 @@ struct SettingsView: View {
                     NavigationLink { SiriCommandsView() } label: { Label("What you can say", systemImage: "mic.badge.plus") }
                 }
 
-                Section {
+                Section("Help & legal") {
+                    NavigationLink("Using Languify") { HelpView() }
+                    if let support = AppConfiguration.supportURL { Link("Support and feedback", destination: support) }
+                    if let policy = AppConfiguration.privacyPolicyURL { Link("Privacy policy", destination: policy) }
+                    Link("Terms of use", destination: AppConfiguration.termsURL)
                     LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
-                    LabeledContent("AI service", value: AppConfiguration.apiBaseURL == nil ? "Not configured" : "Connected")
-                    Link("Privacy policy", destination: AppConfiguration.privacyPolicyURL)
+                    LabeledContent("AI service", value: AppConfiguration.apiBaseURL == nil ? "Not configured" : "Configured")
                 }
             }
             .navigationTitle("Profile")
             .sheet(isPresented: $showPaywall) { PaywallView() }
             .manageSubscriptionsSheet(isPresented: $showManageSubscriptions)
         }
+    }
+
+    private func schedule(hour: Int) {
+        guard !reminderPending else { return }
+        reminderPending = true
+        Task {
+            let enabled = await ReminderScheduler.enable(hour: hour)
+            defer { reminderPending = false }
+            guard services.preferences.preferences.hasCompletedOnboarding else {
+                ReminderScheduler.disable()
+                return
+            }
+            reminderFailed = !enabled
+            if enabled {
+                services.preferences.preferences.reminderHour = hour
+                services.preferences.preferences.dailyReminder = true
+            }
+        }
+    }
+}
+
+private struct HelpView: View {
+    var body: some View {
+        List {
+            Section("First conversation") {
+                Text("Try a starter phrase in Learn, or add a word in Vocabulary. Review it from memory before revealing the answer.")
+            }
+            Section("Live Rewind") {
+                Text("Get everyone’s agreement before starting. Check Speech models for your language, then open Rewind and confirm. Ask just after hearing the phrase. Tap Stop if anyone changes their mind.")
+                Text("Microphone unavailable? Check access in iPhone Settings. If a call interrupts you, check listening status before continuing.")
+            }
+            Section("Accessibility") {
+                Text("Use iPhone Settings → Accessibility for VoiceOver, Larger Text and Reduce Motion. Choose Silent under Answers to read explanations. Tap a speaker button only when you’re ready to play audio.")
+            }
+            Section("Feedback") {
+                Text("Include your app version, iOS version, language and the steps that led to the issue. Leave out private conversations, exports and names.")
+                if let support = AppConfiguration.supportURL { Link("Send feedback", destination: support) }
+                else {
+                    ShareLink(item: "Languify feedback\nLanguage and version\nSteps\nExpected result\nWhat happened") {
+                        Label("Share a feedback template", systemImage: "square.and.arrow.up")
+                    }
+                }
+            }
+        }.navigationTitle("Using Languify")
     }
 }
 
@@ -156,7 +233,7 @@ struct SpeechModelsView: View {
                 .task { await services.speechModels.refresh(for: language) }
             }
             Section {
-                Text("Apple's on-device models transcribe speech without sending audio anywhere. Tamil and Malayalam models output romanised text; Languify's AI turns it into native script and explains it.")
+                Text("Apple's on-device models transcribe speech without sending audio anywhere. Speech may appear in Latin letters. Languify's AI turns it into native script and explains it.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
@@ -168,7 +245,7 @@ struct SiriCommandsView: View {
     var body: some View {
         List {
             Section {
-                Text("Start a session first, then say any of these. Phrases must include \u{201C}Languify\u{201D}; Siri also understands close variations.")
+                Text("These are example shortcuts. Start opens the app for consent. Availability and phrasing depend on Siri. Use the Rewind tab if a command fails.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             Section("Session") {
@@ -185,7 +262,7 @@ struct SiriCommandsView: View {
             Section {
                 ShortcutsLink()
             } footer: {
-                Text("Siri answers through your AirPods when they're connected. Languify uses your iPhone's microphone for the conversation and keeps what was said before Siri started listening.")
+                Text("Only Spoken allows Siri to read conversation content. Siri controls its own audio route and may use the speaker. For privacy, use Silent and check the app.")
             }
         }
         .navigationTitle("Siri")

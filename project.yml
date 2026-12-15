@@ -26,7 +26,9 @@ targets:
       - App/Sources
       - Shared
       - path: App/Resources
-        excludes: ["Info.plist"]
+        excludes: ["Info.plist", "Languify.storekit", "*.entitlements"]
+      - path: App/Resources/Languify.storekit
+        buildPhase: none
     dependencies:
       - package: LanguifyKit
       - target: LanguifyWidgets
@@ -42,11 +44,16 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIBackgroundModes: [audio, remote-notification]
         NSSupportsLiveActivities: true
-        NSMicrophoneUsageDescription: "Languify listens only while you've started a session, keeping the last few seconds of audio on your iPhone so it can explain what was just said. Audio is never saved or uploaded."
+        NSMicrophoneUsageDescription: "Start Live Rewind with everyone’s permission to keep up to two minutes in memory, or tap the microphone to practise speaking. Audio is never saved or uploaded."
         NSSpeechRecognitionUsageDescription: "Languify transcribes recent speech on your iPhone to explain Tamil and Malayalam words."
         LanguifyAPIBaseURL: "$(LANGUIFY_API_BASE_URL)"
-        NSAppTransportSecurity:
-          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: "Development builds can use a language model on your local network to explain text you choose to share."
+        LanguifyProvider: "$(LANGUIFY_AI_PROVIDER)"
+        LanguifyRetention: "$(LANGUIFY_AI_RETENTION)"
+        LanguifyPrivacyURL: "$(LANGUIFY_PRIVACY_URL)"
+        LanguifySupportURL: "$(LANGUIFY_SUPPORT_URL)"
+        LanguifyAccount: "$(LANGUIFY_ENABLE_ACCOUNT)"
+        LanguifyStore: "$(LANGUIFY_ENABLE_STORE)"
         ITSAppUsesNonExemptEncryption: false
     settings:
       base:

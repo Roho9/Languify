@@ -1,1 +1,6 @@
 #include "Shared.xcconfig"
+// No inherited LAN endpoint, test accounts or StoreKit products in distribution builds.
+LANGUIFY_PUSH_ENVIRONMENT = production
+LANGUIFY_ENABLE_ACCOUNT = NO
+LANGUIFY_ENABLE_STORE = NO
+#include? "Distribution.xcconfig"
