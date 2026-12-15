@@ -15,7 +15,7 @@ private actor TokenProbe: AuthTokenProviding {
     func invalidate() async { invalidations += 1 }
 }
 
-private final class DeniedRequest: URLProtocol, @unchecked Sendable {
+private final class TransportStub: URLProtocol, @unchecked Sendable {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
@@ -24,18 +24,20 @@ private final class DeniedRequest: URLProtocol, @unchecked Sendable {
         if request.httpMethod == "DELETE" {
             #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer original")
         }
-        let response = HTTPURLResponse(url: request.url!, statusCode: 401, httpVersion: nil, headerFields: nil)!
+        let code = Int(request.url?.host?.split(separator: ".").first ?? "") ?? 401
+        let response = HTTPURLResponse(url: request.url!, statusCode: code, httpVersion: nil, headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        if code == 200 { client?.urlProtocol(self, didLoad: Data("{}".utf8)) }
         client?.urlProtocolDidFinishLoading(self)
     }
     override func stopLoading() {}
 }
 
 struct TransportTests {
-    private func api(_ tokens: TokenProbe) -> LanguifyAPIClient {
+    private func api(_ tokens: TokenProbe, status: Int = 401) -> LanguifyAPIClient {
         let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [DeniedRequest.self]
-        return LanguifyAPIClient(baseURL: URL(string: "https://test.invalid"), session: URLSession(configuration: config), tokens: tokens)
+        config.protocolClasses = [TransportStub.self]
+        return LanguifyAPIClient(baseURL: URL(string: "https://\(status).test.invalid"), session: URLSession(configuration: config), tokens: tokens)
     }
 
     @Test func deletionCannotFallBackToAnotherIdentity() async {
@@ -43,6 +45,15 @@ struct TransportTests {
         await #expect(throws: APIError.unauthorized) { try await api(tokens).deleteAccount(using: "original") }
         #expect(await tokens.reads == 0)
         #expect(await tokens.invalidations == 0)
+    }
+
+    @Test func onlyCompletedDeletionCanDiscardCredentials() async throws {
+        for code in [200, 202] {
+            await #expect(throws: APIError.invalidResponse) {
+                try await api(TokenProbe(), status: code).deleteAccount(using: "original")
+            }
+        }
+        try await api(TokenProbe(), status: 204).deleteAccount(using: "original")
     }
 
     @Test func readsRefreshOnlyOnce() async {

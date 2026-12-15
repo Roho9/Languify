@@ -344,7 +344,14 @@ public final class LanguifyAPIClient: Sendable {
 
         switch http.statusCode {
         case 200..<300:
-            if Response.self == EmptyResponse.self, data.isEmpty, let empty = EmptyResponse() as? Response { return empty }
+            if method == "DELETE" {
+                // An accepted/queued deletion is still pending. Keep the
+                // original credentials until the service confirms completion.
+                guard http.statusCode == 204, data.isEmpty, let empty = EmptyResponse() as? Response else {
+                    throw APIError.invalidResponse
+                }
+                return empty
+            }
             do { return try Self.makeDecoder().decode(Response.self, from: data) } catch { throw APIError.invalidResponse }
         case 401 where authenticated && !isRetry && method != "DELETE":
             await tokens?.invalidate()
