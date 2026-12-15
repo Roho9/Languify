@@ -23,7 +23,7 @@ final class ListeningActivityController {
                 content: ActivityContent(state: state, staleDate: nil)
             )
         } catch {
-            Log.audio.error("Live Activity request failed: \(error.localizedDescription, privacy: .public)")
+            Log.audio.error("Live Activity request failed")
         }
     }
 

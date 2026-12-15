@@ -26,6 +26,8 @@ enum AppConfiguration {
         #endif
     }
 
+    static var consentScope: String { (apiBaseURL?.absoluteString ?? "") + "|" + aiDisclosure }
+
     static var aiDisclosure: String {
         guard let url = apiBaseURL, let provider = setting("LanguifyProvider") else {
             return "AI is unavailable in this build. You can still practise offline. No conversation text will be sent."

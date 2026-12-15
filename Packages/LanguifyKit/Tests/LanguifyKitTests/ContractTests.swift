@@ -210,3 +210,17 @@ struct PreferenceTests {
         #expect(ta.nativeScriptRatio("நான்") == 1)
     }
 }
+
+@Test func growingTheRecordingScopeRequiresFreshAgreement() {
+    let old = UserPreferences(autoSaveVocabulary: false)
+    var new = old
+    new.rewindDuration = .twoMinutes
+    #expect(new.requiresFreshRecordingConsent(comparedTo: old))
+    #expect(!old.requiresFreshRecordingConsent(comparedTo: new))
+    new = old
+    new.autoSaveVocabulary = true
+    #expect(new.requiresFreshRecordingConsent(comparedTo: old))
+    new = old
+    new.proactiveSuggestions = true
+    #expect(new.requiresFreshRecordingConsent(comparedTo: old))
+}

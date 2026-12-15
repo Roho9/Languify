@@ -353,7 +353,9 @@ struct StartListeningButton: View {
                 notice += " Stop and suggest words shares text from the final window."
             }
         }
-        if prefs.autoSaveVocabulary { notice += " Saved words can include a sentence." }
+        notice += " Saved words can include a sentence."
+        if prefs.autoSaveVocabulary { notice += " Automatic saving is on." }
+        if services.usesCloudStore { notice += " Saved text can sync to iCloud." }
         return notice
     }
 }

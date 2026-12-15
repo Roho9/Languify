@@ -8,23 +8,20 @@ struct PrivacyView: View {
         @Bindable var prefs = services.preferences
         Form {
             Section {
-                Toggle(isOn: $prefs.preferences.cloudProcessingConsent) {
-                    VStack(alignment: .leading) {
-                        Text("Allow AI explanations")
-                        Text("Sends the transcribed text of the rewind window, only when you ask.").font(.footnote).foregroundStyle(.secondary)
-                    }
-                }
+                Toggle("Allow AI explanations", isOn: $prefs.preferences.cloudProcessingConsent)
+                    .disabled(!prefs.preferences.cloudProcessingConsent &&
+                              (services.api.baseURL == nil || services.listening.state.isSessionActive || services.listening.state == .requestingPermission))
+                Text(AppConfiguration.aiDisclosure).font(.footnote).foregroundStyle(.secondary)
             } footer: {
-                Text("When off, Languify still transcribes on your iPhone and shows you what it heard, but can't explain it.")
+                Text("Get agreement from everyone before sharing text. To enable this here, end the current session. Turning it off stops listening and cancels pending work. Text already sent cannot be recalled.")
             }
 
             Section("How audio is handled") {
-                PrivacyRow(symbol: "hand.raised", text: "Listening only happens in sessions you start. iOS shows the microphone indicator and a Live Activity the whole time.")
-                PrivacyRow(symbol: "memorychip", text: "Audio is held in memory only: at most your rewind window (30 s to 2 min). Older audio is overwritten continuously.")
-                PrivacyRow(symbol: "trash", text: "Stopping a session, or an error, erases the buffer immediately.")
-                PrivacyRow(symbol: "iphone", text: "Speech recognition runs on your iPhone. Audio is never uploaded, saved to disk, or included in backups.")
-                PrivacyRow(symbol: "text.bubble", text: "When you ask, only the text of the rewind window goes to Languify's server, which passes it to its AI provider (Anthropic) to write the explanation. Languify's server doesn't store it. Under its API terms the provider doesn't train on it, and may keep it for a limited time for abuse monitoring.")
-                PrivacyRow(symbol: "character.book.closed", text: "Your journal keeps each word plus the one sentence it appeared in, nothing more.")
+                PrivacyRow(symbol: "hand.raised", text: "Start a session or tap the microphone for practice. Check the microphone indicator and the app’s listening status. Listening can continue when locked.")
+                PrivacyRow(symbol: "memorychip", text: "The rolling window holds 30 seconds to two minutes in memory. Pausing stops new audio. Stop clears the window.")
+                PrivacyRow(symbol: "iphone", text: "Recognition runs on your iPhone. Audio in a question or an explicit suggestion request stays in memory during processing. It isn’t uploaded or written to disk.")
+                PrivacyRow(symbol: "text.bubble", text: "Stop alone sends nothing. If enabled, Stop and suggest words shares text from the last window and recent words.")
+                PrivacyRow(symbol: "character.book.closed", text: "Your journal can keep words, a context sentence, examples, notes and study progress. Turn off automatic saving in Profile to choose what to keep.")
             }
 
             Section("Other people") {
@@ -58,15 +55,18 @@ struct DataManagementView: View {
         Form {
             Section {
                 Toggle("Sync vocabulary with iCloud", isOn: $syncEnabled)
+                    .disabled(!syncEnabled && FileManager.default.ubiquityIdentityToken == nil)
+                LabeledContent("Current journal", value: services.usesCloudStore ? "iCloud enabled" : "Local")
             } footer: {
                 Text(FileManager.default.ubiquityIdentityToken == nil
                      ? "Sign in to iCloud in the Settings app to use sync. "
-                     : "Takes effect next time Languify opens. Uses your iCloud account, independent of Sign in with Apple. Audio is never synced.")
+                     : "Changes take effect after relaunch. Your iCloud account receives words, saved sentences and reviews. Turning this off does not erase existing cloud copies.")
             }
 
             Section {
                 if let exportURL {
                     ShareLink(item: exportURL) { Label("Share export file", systemImage: "square.and.arrow.up") }
+                    Button("Remove temporary file") { discardExport() }
                 } else {
                     Button { export() } label: { Label("Export my learning data", systemImage: "arrow.down.doc") }
                 }
@@ -78,6 +78,7 @@ struct DataManagementView: View {
             Section {
                 Button("Delete learning history", role: .destructive) { confirmHistory = true }
                 Button("Delete all my data", role: .destructive) { confirmAll = true }
+                    .disabled(services.account.isWorking || services.isDeleting)
             } footer: {
                 Text("Learning history resets reviews and progress but keeps your words. Deleting all data removes words, history, settings, your guest or Apple sign-in identity, and Languify's server-side usage records.")
             }
@@ -87,26 +88,33 @@ struct DataManagementView: View {
             }
         }
         .navigationTitle("Your Data")
+        .onDisappear { discardExport() }
         .confirmationDialog("Delete learning history?", isPresented: $confirmHistory, titleVisibility: .visible) {
             Button("Delete history", role: .destructive) {
-                services.repository.deleteLearningHistory()
+                discardExport()
+                guard services.repository.deleteLearningHistory() else { return }
                 services.preferences.profile = .seeded(from: services.preferences.preferences.selfRating)
                 deletionMessage = "Learning history deleted."
             }
         }
         .confirmationDialog("Delete everything?", isPresented: $confirmAll, titleVisibility: .visible) {
             Button("Delete all data", role: .destructive) {
-                Task {
-                    let serverOK = await services.deleteEverything()
-                    deletionMessage = serverOK ? "All data deleted." : "Local data deleted. Server records couldn't be reached; try again when online."
-                }
+                exportURL = nil
+                Task { await services.deleteEverything() }
             }
         } message: {
-            Text("This can't be undone.")
+            Text("This can’t be undone. Deletions may sync to other devices with iCloud enabled. Copies outside this journal and files already shared may remain. This does not cancel a subscription.")
         }
     }
 
+    private func discardExport() {
+        exportURL = nil
+        do { try services.discardExports() }
+        catch { exportError = "Couldn’t remove the temporary export." }
+    }
+
     private func export() {
+        exportError = nil
         do {
             exportURL = try services.exportData()
         } catch {

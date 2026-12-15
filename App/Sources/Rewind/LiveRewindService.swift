@@ -239,6 +239,7 @@ final class LiveRewindService {
             clarification: query.clarification,
             detailLevel: detail
         )
+        let submitted = Date()
         let t1 = clock.now
         let raw: RewindExplanation
         do {
@@ -271,7 +272,9 @@ final class LiveRewindService {
         }
 
         // 5. Learning side effects.
-        preferences.ledger.record(.rewindQuestion, at: Date())
+        if UsageLedger.dayKey(for: submitted) == UsageLedger.dayKey(for: Date()) {
+            preferences.ledger.record(.rewindQuestion, at: submitted)
+        }
         preferences.profile.record(.askedForMeaning)
         var saved: [UUID] = []
         if preferences.preferences.autoSaveVocabulary, explanation.status == .answered, !explanation.items.isEmpty {

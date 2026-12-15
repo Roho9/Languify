@@ -36,7 +36,7 @@ struct LearnView: View {
 
                     SectionHeader(title: "Speaking practice", subtitle: "Get comfortable replying instead of switching to English.")
                         .padding(.top, 8)
-                    if AppConfiguration.apiBaseURL != nil {
+                    if AppConfiguration.apiBaseURL != nil && (AppConfiguration.storeEnabled || resolver.has(.conversationPractice) || resolver.has(.personalizedLessons)) {
                         onlinePractice(resolver)
                     } else {
                         Text("Online tutoring and AI lessons are unavailable in this build. Family replies and pronunciation practice work on this iPhone.")
@@ -103,7 +103,7 @@ struct LearnView: View {
     private func gated<Content: View>(_ feature: Feature, @ViewBuilder content: () -> Content) -> some View {
         if services.subscriptions.resolver.has(feature) {
             content()
-        } else {
+        } else if AppConfiguration.storeEnabled {
             Button { showPaywall = true } label: {
                 LearnRow(title: feature == .conversationPractice ? "Conversation practice" : "Today's lesson",
                          detail: "Premium", symbol: feature == .conversationPractice ? "bubble.left.and.bubble.right" : "sparkles", locked: true)

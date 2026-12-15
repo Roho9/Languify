@@ -35,15 +35,15 @@ public enum ResponseMode: String, Codable, CaseIterable, Sendable, Identifiable 
         case .adaptive: "Adaptive"
         case .silent: "Silent"
         case .spoken: "Spoken"
-        case .headphonesOnly: "AirPods only"
+        case .headphonesOnly: "Headphones only"
         }
     }
     public var detail: String {
         switch self {
-        case .adaptive: "Speaks privately when headphones are connected, otherwise shows the answer on screen."
+        case .adaptive: "Shows answers on screen and speaks with headphones. Confirm Bluetooth headphones for each session."
         case .silent: "Shows the answer on screen without speaking."
         case .spoken: "Speaks through the current output, including the iPhone speaker."
-        case .headphonesOnly: "Speaks only through headphones. Never uses the speaker."
+        case .headphonesOnly: "Automatic speech requires a headphone route. Confirm Bluetooth headphones for each session."
         }
     }
 }
@@ -181,5 +181,15 @@ public enum SpeechDeliveryPolicy {
         case .spoken: true
         case .adaptive, .headphonesOnly: headphonesConnected
         }
+    }
+}
+
+extension UserPreferences {
+    /// Expanding retention or automatic use exceeds the scope presented at
+    /// Start. In-session AI sharing has a separate participant confirmation.
+    public func requiresFreshRecordingConsent(comparedTo old: UserPreferences) -> Bool {
+        rewindDuration.seconds > old.rewindDuration.seconds
+            || (autoSaveVocabulary && !old.autoSaveVocabulary)
+            || (proactiveSuggestions && !old.proactiveSuggestions)
     }
 }

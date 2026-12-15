@@ -88,7 +88,7 @@ struct RewindHarness {
         preferences.preferences.language = .malayalam
         preferences.preferences.cloudProcessingConsent = consent
         let api = LanguifyAPIClient(baseURL: URL(string: "https://api.test")!, session: StubURLProtocol.session(), tokens: FixedToken())
-        let container = LanguifySchema.makeContainer(syncWithICloud: false, inMemory: true)
+        let container = try! LanguifySchema.open(syncWithICloud: false, inMemory: true).0
         let repository = VocabularyRepository(context: container.mainContext)
         self.repository = repository
         let audioSession = AudioSessionController()

@@ -6,7 +6,7 @@ import Testing
 
 @MainActor
 struct VocabularyRepositoryTests {
-    let container = LanguifySchema.makeContainer(syncWithICloud: false, inMemory: true)
+    let container = try! LanguifySchema.open(syncWithICloud: false, inMemory: true).0
     var repo: VocabularyRepository { VocabularyRepository(context: container.mainContext) }
 
     let item = VocabularyExplanation(nativeScript: "മടി", transliteration: "madi", englishMeaning: "laziness", contextualMeaning: "being lazy", pronunciationHint: "MA-di", register: .informal)

@@ -52,7 +52,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Live Rewind")
                 } footer: {
-                    Text(prefs.preferences.responseMode.detail + " Bluetooth speakers and car audio can look like headphones to iOS, so choose Silent if that's a concern.")
+                    Text(prefs.preferences.responseMode.detail + " Extending the window or enabling automatic saving or suggestions ends the current session. Start again with everyone’s agreement.")
                 }
 
                 Section("Display") {

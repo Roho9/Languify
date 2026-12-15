@@ -77,9 +77,9 @@ struct OutcomeView: View {
         case .quotaExceeded(let resetsAt):
             Card {
                 Label("You've used today's free questions", systemImage: "hourglass").font(.headline)
-                Text(resetsAt.map { "More free questions \($0.relativeDescription)." } ?? "Free questions reset tomorrow.")
+                Text(resetsAt.map { "More free questions \($0.relativeDescription)." } ?? "The daily limit resets at midnight UTC.")
                     .font(.subheadline).foregroundStyle(.secondary)
-                Button("See Premium", action: onUpgrade).primaryAction()
+                if AppConfiguration.storeEnabled { Button("See Premium", action: onUpgrade).primaryAction() }
             }
 
         case .failed(let message, let transcript, let retryable):

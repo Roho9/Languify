@@ -129,6 +129,7 @@ struct FlashcardSessionView: View {
 
     private func record(_ entry: VocabularyEntry, _ grade: ReviewGrade) {
         services.repository.review(entry, grade: grade)
+        guard services.repository.lastError == nil else { return }
         services.preferences.profile.record(.flashcardReviewed(grade))
         reviewed += 1
         if grade == .again { queue.append(entry.id) }

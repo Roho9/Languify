@@ -147,7 +147,7 @@ final class LanguifyUITests: XCTestCase {
         snapshot("50-language-large-text")
         try app.performAccessibilityAudit(for: [.textClipped, .hitRegion])
         tapContinue()
-        XCTAssertTrue(app.sliders["Speaking"].waitForExistence(timeout: 3))
+        reveal(app.sliders["Speaking"])
     }
 
     /// Journey G (manual path): add a word, find it, review it with flashcards.
