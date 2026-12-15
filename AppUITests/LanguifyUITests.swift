@@ -14,6 +14,29 @@ final class LanguifyUITests: XCTestCase {
         app.launch()
     }
 
+    func testLaunchToResponsiveUI() {
+        app.terminate()
+        let options = XCTMeasureOptions()
+        options.iterationCount = 3
+        measure(metrics: [XCTApplicationLaunchMetric(waitUntilResponsive: true)], options: options) {
+            app.launch()
+        }
+        XCTAssertTrue(app.buttons["onboarding.continue"].waitForExistence(timeout: 5))
+    }
+
+    func testDarkAppearance() {
+        let device = XCUIDevice.shared
+        let previous = device.appearance
+        defer { device.appearance = previous }
+        device.appearance = .dark
+        tapContinue()
+        tapVisible("language.ml")
+        snapshot("60-language-dark")
+        tapVisible("onboarding.example")
+        tapVisible("reply.explain")
+        snapshot("61-family-dark")
+    }
+
     /// Journey A: first-time setup without an account.
     func testOnboardingWithoutAccount() {
         snapshot("01-welcome")
