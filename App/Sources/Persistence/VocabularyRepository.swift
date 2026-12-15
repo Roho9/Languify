@@ -1,9 +1,12 @@
 import Foundation
 import LanguifyKit
 import SwiftData
+import Observation
 
 /// All reads and writes of the vocabulary journal go through here.
+@Observable
 final class VocabularyRepository {
+    var lastError: String?
     let context: ModelContext
     private let scheduler = FSRSScheduler()
 
@@ -18,23 +21,33 @@ final class VocabularyRepository {
         if let code = language?.rawValue {
             descriptor.predicate = #Predicate { $0.languageCode == code }
         }
-        return (try? context.fetch(descriptor)) ?? []
+        do { return try context.fetch(descriptor) }
+        catch { lastError = "Couldn’t read your journal. Please try again."; return [] }
     }
 
     func entry(id: UUID) -> VocabularyEntry? {
         var descriptor = FetchDescriptor<VocabularyEntry>(predicate: #Predicate { $0.id == id })
         descriptor.fetchLimit = 1
-        return try? context.fetch(descriptor).first
+        do { return try context.fetch(descriptor).first }
+        catch { lastError = "Couldn’t look up that word."; return nil }
     }
 
     func entry(key: String) -> VocabularyEntry? {
         var descriptor = FetchDescriptor<VocabularyEntry>(predicate: #Predicate { $0.key == key })
         descriptor.fetchLimit = 1
-        return try? context.fetch(descriptor).first
+        do { return try context.fetch(descriptor).first }
+        catch { lastError = "Couldn’t check for duplicates."; return nil }
     }
 
     func recentTransliterations(language: HeritageLanguage, limit: Int = 20) -> [String] {
-        entries(language: language).prefix(limit).map(\.transliteration).filter { !$0.isEmpty }
+        let code = language.rawValue
+        var descriptor = FetchDescriptor<VocabularyEntry>(
+            predicate: #Predicate { $0.languageCode == code },
+            sortBy: [SortDescriptor(\.lastEncounteredAt, order: .reverse)]
+        )
+        descriptor.fetchLimit = min(20, max(1, limit))
+        guard limit > 0, let entries = try? context.fetch(descriptor) else { return [] }
+        return entries.map(\.transliteration).filter { !$0.isEmpty && $0.utf16.count <= 80 }
     }
 
     func dueCount(language: HeritageLanguage, now: Date = Date()) -> Int {
@@ -54,6 +67,7 @@ final class VocabularyRepository {
         source: VocabularySource,
         now: Date = Date()
     ) -> [VocabularyEntry] {
+        lastError = nil
         var saved: [VocabularyEntry] = []
         for item in items {
             let key = VocabularyKey.make(language: language, nativeScript: item.nativeScript, transliteration: item.transliteration)
@@ -64,6 +78,7 @@ final class VocabularyRepository {
                 existing.lastEncounteredAt = now
                 entry = existing
             } else {
+                guard lastError == nil else { context.rollback(); return [] }
                 entry = VocabularyEntry(language: language, explanation: item, source: source, now: now)
                 context.insert(entry)
             }
@@ -72,18 +87,54 @@ final class VocabularyRepository {
                 entry.contextSentence = heard.transliteration
                 entry.contextSentenceNative = heard.nativeScript.isEmpty ? nil : heard.nativeScript
                 entry.contextTranslation = heard.englishNatural
-            } else if entry.contextSentence == nil, let fallbackContext {
-                entry.contextSentence = fallbackContext
             }
+            // A recognizer segment can contain multiple sentences and may
+            // refer to an unrelated speaker. Never persist it as a fallback.
             saved.append(entry)
         }
-        persist()
-        return saved
+        return persist() ? saved : []
     }
 
     // MARK: Editing
 
-    func correct(_ entry: VocabularyEntry, nativeScript: String, transliteration: String, englishMeaning: String) {
+    @discardableResult
+    func writeManual(_ existing: VocabularyEntry?, language: HeritageLanguage, nativeScript: String,
+                     transliteration: String, englishMeaning: String, topics: String) -> Bool {
+        let native = nativeScript.trimmingCharacters(in: .whitespacesAndNewlines)
+        let roman = transliteration.trimmingCharacters(in: .whitespacesAndNewlines)
+        let meaning = englishMeaning.trimmingCharacters(in: .whitespacesAndNewlines)
+        let language = existing?.language ?? language
+        let key = VocabularyKey.make(language: language, nativeScript: native, transliteration: roman)
+        guard !roman.isEmpty, !meaning.isEmpty, !key.hasSuffix(":") else {
+            lastError = "Enter a word, its transliteration and a meaning."
+            return false
+        }
+        lastError = nil
+        if let match = entry(key: key), match.id != existing?.id {
+            lastError = "This word is already in your journal. Edit the saved word instead."
+            return false
+        }
+        guard lastError == nil else { return false }
+        var seen: Set<String> = []
+        let tags = topics.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+        guard tags.count <= 10, tags.allSatisfy({ $0.count <= 40 }) else {
+            lastError = "Use up to ten topics, each up to 40 characters."
+            return false
+        }
+        if let existing {
+            existing.tags = tags
+            return persistCorrection(existing, nativeScript: native, transliteration: roman, englishMeaning: meaning)
+        }
+        let new = VocabularyEntry(language: language, nativeScript: native, transliteration: roman, englishMeaning: meaning)
+        new.tags = tags
+        new.userEdited = true
+        context.insert(new)
+        return persist()
+    }
+
+    @discardableResult
+    private func persistCorrection(_ entry: VocabularyEntry, nativeScript: String, transliteration: String, englishMeaning: String) -> Bool {
         if entry.originalEnglishMeaning == nil, englishMeaning != entry.englishMeaning {
             entry.originalEnglishMeaning = entry.englishMeaning
         }
@@ -92,7 +143,7 @@ final class VocabularyRepository {
         entry.englishMeaning = englishMeaning
         entry.key = VocabularyKey.make(language: entry.language, nativeScript: nativeScript, transliteration: transliteration)
         entry.userEdited = true
-        persist()
+        return persist()
     }
 
     func toggleFavorite(_ entry: VocabularyEntry) {
@@ -105,9 +156,10 @@ final class VocabularyRepository {
         persist()
     }
 
-    func delete(_ entry: VocabularyEntry) {
+    @discardableResult
+    func delete(_ entry: VocabularyEntry) -> Bool {
         context.delete(entry)
-        persist()
+        return persist()
     }
 
     // MARK: Review
@@ -131,8 +183,8 @@ final class VocabularyRepository {
 
     // MARK: Data management
 
-    func exportPayload() -> ([ExportedVocabulary], [ExportedReview]) {
-        let all = entries()
+    func exportPayload() throws -> ([ExportedVocabulary], [ExportedReview]) {
+        let all = try context.fetch(FetchDescriptor<VocabularyEntry>(sortBy: [SortDescriptor(\.lastEncounteredAt, order: .reverse)]))
         let vocab = all.map {
             ExportedVocabulary(
                 id: $0.id, language: $0.languageCode, nativeScript: $0.nativeScript, transliteration: $0.transliteration,
@@ -147,31 +199,46 @@ final class VocabularyRepository {
         return (vocab, reviews)
     }
 
-    func deleteLearningHistory() {
-        try? context.delete(model: ReviewRecord.self)
-        for entry in entries() {
-            entry.stability = nil
-            entry.difficulty = nil
-            entry.lastReviewedAt = nil
-            entry.dueAt = nil
-            entry.reviewCount = 0
-            entry.lapseCount = 0
-            entry.manuallyMastered = false
-        }
-        persist()
+    @discardableResult
+    func deleteLearningHistory() -> Bool {
+        do {
+            let words = try context.fetch(FetchDescriptor<VocabularyEntry>())
+            for record in try context.fetch(FetchDescriptor<ReviewRecord>()) { context.delete(record) }
+            for entry in words {
+                entry.stability = nil
+                entry.difficulty = nil
+                entry.lastReviewedAt = nil
+                entry.dueAt = nil
+                entry.reviewCount = 0
+                entry.lapseCount = 0
+                entry.manuallyMastered = false
+            }
+            return persist()
+        } catch { return rollback() }
     }
 
-    func deleteAll() {
-        try? context.delete(model: ReviewRecord.self)
-        try? context.delete(model: VocabularyEntry.self)
-        persist()
+    @discardableResult
+    func deleteAll() -> Bool {
+        do {
+            for record in try context.fetch(FetchDescriptor<ReviewRecord>()) { context.delete(record) }
+            for entry in try context.fetch(FetchDescriptor<VocabularyEntry>()) { context.delete(entry) }
+            return persist()
+        } catch { return rollback() }
     }
 
-    private func persist() {
+    @discardableResult
+    private func persist() -> Bool {
         do {
             try context.save()
-        } catch {
-            Log.data.error("Save failed: \(error.localizedDescription, privacy: .public)")
-        }
+            lastError = nil
+            return true
+        } catch { return rollback() }
+    }
+
+    private func rollback() -> Bool {
+        context.rollback()
+        lastError = "Couldn’t update your journal. Check available storage and try again."
+        Log.data.error("Journal transaction failed")
+        return false
     }
 }

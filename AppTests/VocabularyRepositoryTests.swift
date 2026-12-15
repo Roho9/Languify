@@ -24,12 +24,31 @@ struct VocabularyRepositoryTests {
 
     @Test func correctionsSurviveLaterExplanations() {
         let entry = repo.save([item], language: .malayalam, heard: nil, fallbackContext: nil, source: .liveRewind)[0]
-        repo.correct(entry, nativeScript: "മടി", transliteration: "madi", englishMeaning: "reluctance")
+        repo.writeManual(entry, language: .malayalam, nativeScript: "മടി", transliteration: "madi", englishMeaning: "reluctance", topics: "")
         #expect(entry.originalEnglishMeaning == "laziness")
         repo.save([item], language: .malayalam, heard: nil, fallbackContext: nil, source: .liveRewind)
         #expect(repo.entries().count == 1)
         #expect(entry.englishMeaning == "reluctance")
         #expect(entry.userEdited)
+    }
+
+    @Test func manualTopicsAndDuplicateEditAreAtomic() throws {
+        let r = repo
+        #expect(r.writeManual(nil, language: .malayalam, nativeScript: "", transliteration: " madi ", englishMeaning: "reluctance", topics: "Family, family, Home"))
+        #expect(!r.writeManual(nil, language: .malayalam, nativeScript: "", transliteration: "MADI", englishMeaning: "other", topics: ""))
+        #expect(r.lastError != nil)
+        #expect(r.entries().count == 1)
+        let entry = try #require(r.entries().first)
+        #expect(entry.tags == ["Family", "Home"])
+        #expect(r.writeManual(nil, language: .malayalam, nativeScript: "", transliteration: "mazha", englishMeaning: "rain", topics: "Weather"))
+        #expect(!r.writeManual(entry, language: .malayalam, nativeScript: "", transliteration: "mazha", englishMeaning: "rain", topics: ""))
+        #expect(entry.englishMeaning == "reluctance")
+        #expect(entry.tags == ["Family", "Home"])
+    }
+
+    @Test func noUnverifiedTranscriptFragmentInJournal() {
+        let words = repo.save([item], language: .malayalam, heard: nil, fallbackContext: "Unrelated private details", source: .liveRewind)
+        #expect(words.first?.contextSentence == nil)
     }
 
     @Test func reviewSchedulesWithFSRS() {
@@ -47,13 +66,13 @@ struct VocabularyRepositoryTests {
         #expect(repo.dueCount(language: .malayalam, now: due.addingTimeInterval(3_600)) == 1)
     }
 
-    @Test func languageFilterAndExport() {
+    @Test func languageFilterAndExport() throws {
         repo.save([item], language: .malayalam, heard: nil, fallbackContext: nil, source: .liveRewind)
         let tamil = VocabularyExplanation(nativeScript: "சோம்பல்", transliteration: "sombal", englishMeaning: "laziness", contextualMeaning: "", pronunciationHint: "")
         repo.save([tamil], language: .tamil, heard: nil, fallbackContext: nil, source: .suggestion)
         #expect(repo.entries(language: .tamil).count == 1)
         #expect(repo.entries().count == 2)
-        let (vocab, _) = repo.exportPayload()
+        let (vocab, _) = try repo.exportPayload()
         #expect(Set(vocab.map(\.language)) == ["ml", "ta"])
     }
 

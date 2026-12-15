@@ -91,7 +91,7 @@ final class AppServices {
     }
 
     func exportData() throws -> URL {
-        let (vocab, reviews) = repository.exportPayload()
+        let (vocab, reviews) = try repository.exportPayload()
         let export = LearningDataExport(exportedAt: Date(), preferences: preferences.preferences, profile: preferences.profile, vocabulary: vocab, reviews: reviews)
         let url = FileManager.default.temporaryDirectory.appending(path: "Languify-Export-\(UsageLedger.dayKey(for: Date())).json")
         try export.encoded().write(to: url, options: [.atomic, .completeFileProtection])
