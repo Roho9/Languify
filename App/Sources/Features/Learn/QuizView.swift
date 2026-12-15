@@ -59,7 +59,6 @@ struct QuizView: View {
                         Label("Play", systemImage: "speaker.wave.2.fill")
                     }
                     .buttonStyle(.borderedProminent)
-                    .onAppear { services.delivery.pronounce(audio, language: services.preferences.language) }
                 }
                 ForEach(Array(q.options.enumerated()), id: \.offset) { i, option in
                     Button {
