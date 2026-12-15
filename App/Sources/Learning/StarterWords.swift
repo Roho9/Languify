@@ -1,7 +1,7 @@
 import Foundation
 import LanguifyKit
 
-/// A small, hand-checked set of everyday words per language, used by the
+/// A small set of everyday words per language, used by the
 /// optional assessment and when the journal is still empty. Colloquial
 /// spoken forms are used where they differ from the written form.
 enum StarterWords {
@@ -9,6 +9,10 @@ enum StarterWords {
         let nativeScript: String
         let transliteration: String
         let english: String
+    }
+
+    static func cards(for language: HeritageLanguage) -> [StudyCard] {
+        words(for: language).map { StudyCard(nativeScript: $0.nativeScript, transliteration: $0.transliteration, englishMeaning: $0.english) }
     }
 
     static func words(for language: HeritageLanguage) -> [Word] {

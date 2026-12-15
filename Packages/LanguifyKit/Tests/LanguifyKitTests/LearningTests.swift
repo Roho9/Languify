@@ -168,6 +168,24 @@ struct QuizGeneratorTests {
         #expect(QuizGenerator().makeQuiz(from: Array(cards.prefix(3)), count: 3, includeListening: false, using: &rng).isEmpty)
     }
 
+    @Test func avoidsEquivalentDistractorsAndInappropriateAudio() {
+        var rng = SeededGenerator(seed: 12)
+        var pool = cards
+        pool[1].englishMeaning = "  HAPPINESS "
+        #expect(QuizGenerator().makeQuestion(type: .meaningRecognition, card: cards[0], pool: Array(pool.prefix(4)), rng: &rng) == nil)
+        let romanized = cards.map { StudyCard(nativeScript: "", transliteration: $0.transliteration, englishMeaning: $0.englishMeaning) }
+        let quiz = QuizGenerator().makeQuiz(from: romanized, count: 5, includeListening: true, using: &rng)
+        #expect(quiz.count == 5)
+        #expect(quiz.allSatisfy { $0.audioText == nil })
+    }
+
+    @Test func blanksOnlyWholeUnambiguousWords() {
+        #expect(QuizGenerator.blank("am", in: "vellam") == nil)
+        #expect(QuizGenerator.blank("vaa", in: "vaa, vaa") == nil)
+        #expect(QuizGenerator.blank("enne", in: "enneyum enne?") == "enneyum _____?")
+        #expect(QuizGenerator.blank("Enakku enna", in: "“enakku enna venum?”") == "“_____ venum?”")
+    }
+
     @Test func blanksWordInContext() {
         #expect(QuizGenerator.blank("madi", in: "avanu Madi aanu") == "avanu _____ aanu")
         #expect(QuizGenerator.blank("xyz", in: "avanu madi aanu") == nil)

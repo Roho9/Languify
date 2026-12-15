@@ -64,16 +64,13 @@ struct PronunciationPracticeView: View {
                         result = scored
                         services.preferences.profile.record(.pronunciationAttempt(similarity: scored.similarity))
                     }
-                    if let error = recorder.errorMessage {
-                        Text(error).font(.footnote).foregroundStyle(.orange)
-                    }
                 }
 
                 if let result {
                     FeedbackCard(result: result)
                 }
 
-                Text("Feedback compares what Apple's on-device \(language.displayName) recogniser understood with the target word. It tells you whether you were understood, not a phoneme-by-phoneme score.")
+                Text("Feedback compares what Apple's on-device \(language.displayName) recogniser heard with the target text. A mismatch can come from recognition errors, regional differences or spelling.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -93,8 +90,13 @@ struct RecordButton: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            WaveformView(levels: recorder.levels, isActive: recorder.state == .recording)
-                .frame(height: 44)
+            if recorder.state == .recording {
+                WaveformView(levels: recorder.levels, isActive: true).frame(height: 44)
+                Label("Recording on this iPhone", systemImage: "mic.fill").font(.subheadline)
+            }
+            if let error = recorder.errorMessage {
+                Text(error).font(.footnote).foregroundStyle(.secondary)
+            }
             Button {
                 Task {
                     switch recorder.state {
@@ -118,7 +120,7 @@ struct RecordButton: View {
     private var label: String {
         switch recorder.state {
         case .idle: "Tap and say it"
-        case .recording: "Done"
+        case .recording: "Stop recording"
         case .transcribing: "Listening back\u{2026}"
         }
     }
@@ -136,9 +138,9 @@ private struct FeedbackCard: View {
                 LabeledContent("Languify heard", value: result.heardText)
             }
             if result.words.count > 1 {
-                HStack {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), alignment: .leading)], alignment: .leading) {
                     ForEach(Array(result.words.enumerated()), id: \.offset) { _, word in
-                        Text(word.target)
+                        Label(word.target, systemImage: word.matched ? "checkmark" : "questionmark")
                             .padding(.horizontal, 8).padding(.vertical, 4)
                             .background((word.matched ? Color.green : Color.orange).opacity(0.15), in: .capsule)
                             .accessibilityLabel("\(word.target), \(word.matched ? "understood" : "unclear")")
@@ -170,7 +172,7 @@ private struct FeedbackCard: View {
         switch result.verdict {
         case .recognized: "Nice. Try using it in a sentence next time you talk with family."
         case .close: "Close. Listen again and match the vowel lengths; long vowels like aa and ee are held a little longer."
-        case .different: "It was understood as a different word. Listen slowly, then try once more."
+        case .different: "The transcript differs from the example. Try saying it again or check with someone who speaks the language."
         case .nothingHeard: "Try again a little closer to the phone."
         }
     }

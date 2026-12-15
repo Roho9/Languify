@@ -16,11 +16,15 @@ struct LearnView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
-                    SectionHeader(title: "From your conversations", subtitle: "Built from the \(mine.count) words you've saved.")
-                    LearnLink(title: "Flashcards", detail: due > 0 ? "\(due) ready to review" : "Nothing due. Keep listening!", symbol: "rectangle.stack", locked: false) {
+                    SectionHeader(title: "Practise in \(language.displayName)", subtitle: "Short activities you can do offline.")
+                    LearnLink(title: "Family replies", detail: "Understand a question and build your answer", symbol: "text.bubble", locked: false) {
+                        FirstConversationView()
+                    }
+                    .accessibilityIdentifier("learn.replies")
+                    LearnLink(title: "Flashcards", detail: due > 0 ? "\(due) ready to review" : mine.isEmpty ? "Save a word in Family replies to get started" : "All caught up for now", symbol: "rectangle.stack", locked: false) {
                         FlashcardSessionView()
                     }
-                    LearnLink(title: "Quiz", detail: mine.count >= 4 ? "Meaning, recall and context questions" : "Save at least 4 words to unlock", symbol: "checklist", locked: false) {
+                    LearnLink(title: "Quiz", detail: mine.count >= 4 ? "Meaning, recall and context questions" : "Try a quiz with everyday starter words", symbol: "checklist", locked: false) {
                         QuizView()
                     }
                     LearnLink(title: "Say it out loud", detail: "Pronunciation practice with on-device feedback", symbol: "mic", locked: !resolver.has(.pronunciationCoaching)) {
