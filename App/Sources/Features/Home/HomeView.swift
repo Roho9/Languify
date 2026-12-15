@@ -3,6 +3,7 @@ import SwiftData
 import SwiftUI
 
 struct HomeView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppServices.self) private var services
     @Query(sort: \VocabularyEntry.lastEncounteredAt, order: .reverse) private var entries: [VocabularyEntry]
 
@@ -36,10 +37,14 @@ struct HomeView: View {
 
                     if mine.isEmpty {
                         Card {
-                            Label("Your journal fills itself", systemImage: "sparkles")
+                            Label("Your first conversation", systemImage: "bubble.left.and.bubble.right")
                                 .font(.headline)
-                            Text("Start listening before your next family conversation. Every word you ask about is saved here with the sentence it came from.")
+                            Text("Try a family exchange in \(language.displayName). You can practise without a microphone or an internet connection.")
                                 .font(.subheadline).foregroundStyle(.secondary)
+                            NavigationLink { FirstConversationView() } label: {
+                                Label("Try a conversation", systemImage: "play.circle")
+                            }
+                            .secondaryAction()
                         }
                     } else {
                         VStack(alignment: .leading, spacing: 10) {
@@ -60,7 +65,7 @@ struct HomeView: View {
                         }
                     }
 
-                    NextStepCard()
+                    if !mine.isEmpty { NextStepCard() }
                 }
                 .padding(.horizontal)
                 .padding(.bottom, 32)
@@ -76,13 +81,13 @@ struct HomeView: View {
                 Image(systemName: listening.state.isSessionActive ? "waveform" : "waveform.slash")
                     .font(.title)
                     .foregroundStyle(listening.state.isCapturing ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                    .symbolEffect(.variableColor.iterative, isActive: listening.state.isCapturing)
+                    .symbolEffect(.variableColor.iterative, isActive: listening.state.isCapturing && !reduceMotion)
                     .frame(width: 44)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(listening.state.isSessionActive ? "Listening for \(services.preferences.language.displayName)" : "Ready when you are")
+                    Text(sessionTitle)
                         .font(.headline)
-                    Text(listening.state.isSessionActive ? "Ask in the Rewind tab or with Siri." : "Start before a conversation. Only the last \(services.preferences.preferences.rewindDuration.label) are kept.")
+                    Text(listening.state.isSessionActive ? "Open Live Rewind to ask about recent speech." : "With everyone’s agreement, keep the last \(services.preferences.preferences.rewindDuration.label) of speech in memory.")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
             }
@@ -90,17 +95,21 @@ struct HomeView: View {
                 Button("Open Live Rewind") { services.selectedTab = .rewind }
                     .secondaryAction()
             } else {
-                Button {
-                    Task {
-                        await listening.start()
-                        if listening.state.isCapturing { services.selectedTab = .rewind }
-                    }
-                } label: {
-                    Label("Start Listening", systemImage: "waveform")
+                StartListeningButton(identifier: "home.start")
+                if let message = listening.lastError {
+                    Label(message, systemImage: "exclamationmark.triangle").font(.footnote)
                 }
-                .primaryAction()
-                .accessibilityIdentifier("home.start")
             }
+        }
+    }
+
+    private var sessionTitle: String {
+        switch services.listening.state {
+        case .listening, .processing: "Listening for \(services.preferences.language.displayName)"
+        case .interrupted: "Listening interrupted"
+        case .paused: "Listening paused"
+        case .requestingPermission: "Waiting for permission"
+        default: "Ready when you are"
         }
     }
 
@@ -135,10 +144,17 @@ private struct NextStepCard: View {
                 Spacer()
                 EstimateLabel()
             }
-            Text(title(focus)).font(.headline)
-            Text(detail(focus)).font(.subheadline).foregroundStyle(.secondary)
-            Button("Go to Learn") { services.selectedTab = .learn }
-                .buttonStyle(.bordered)
+            if AppConfiguration.apiBaseURL == nil || !services.preferences.preferences.cloudProcessingConsent {
+                Text("Try a reply out loud").font(.headline)
+                Text("Read the family question, say your answer, then compare it with a sample reply.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                NavigationLink("Practise offline") { FirstConversationView() }.buttonStyle(.bordered)
+            } else {
+                Text(title(focus)).font(.headline)
+                Text(detail(focus)).font(.subheadline).foregroundStyle(.secondary)
+                Button("Go to Learn") { services.selectedTab = .learn }
+                    .buttonStyle(.bordered)
+            }
         }
     }
 

@@ -29,6 +29,7 @@ nonisolated final class AudioCaptureEngine: @unchecked Sendable {
     private struct TapState {
         var buffer: RollingAudioBuffer?
         var converter: AVAudioConverter?
+        var generation: UInt64 = 0
         var suppressed = false
         var onLevel: (@Sendable (Float) -> Void)?
     }
@@ -46,11 +47,9 @@ nonisolated final class AudioCaptureEngine: @unchecked Sendable {
 
     /// Posted when the hardware format changes (e.g. a route change) and the
     /// engine stopped; the owner should restart capture.
-    var onConfigurationChange: (@Sendable () -> Void)?
-
-    init() {
-        configObserver = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
-            self?.onConfigurationChange?()
+    init(onConfigurationChange: (@Sendable () -> Void)? = nil) {
+        configObserver = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { _ in
+            onConfigurationChange?()
         }
     }
 
@@ -65,38 +64,44 @@ nonisolated final class AudioCaptureEngine: @unchecked Sendable {
         guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else { throw AudioCaptureError.noInputAvailable }
         guard let converter = AVAudioConverter(from: inputFormat, to: Self.targetFormat) else { throw AudioCaptureError.converterUnavailable }
 
-        state.withLock {
+        let generation = state.withLock {
             $0.buffer = buffer
             $0.converter = converter
             $0.onLevel = onLevel
+            return $0.generation
         }
 
         input.installTap(onBus: 0, bufferSize: 4_096, format: inputFormat) { [weak self] pcm, _ in
-            self?.process(pcm)
+            self?.process(pcm, generation: generation)
         }
         engine.prepare()
         do {
             try engine.start()
         } catch {
-            input.removeTap(onBus: 0)
+            stop()
             throw AudioCaptureError.engineStartFailed(error.localizedDescription)
         }
     }
 
     func stop() {
-        engine.inputNode.removeTap(onBus: 0)
-        if engine.isRunning { engine.stop() }
-        state.withLock {
+        // Invalidate even an in-flight conversion before the owner clears
+        // the ring. A late tap must never append to the next recording.
+        let hadTap = state.withLock {
+            let installed = $0.buffer != nil
+            $0.generation &+= 1
             $0.buffer = nil
             $0.converter = nil
             $0.onLevel = nil
+            return installed
         }
+        if hadTap { engine.inputNode.removeTap(onBus: 0) }
+        if engine.isRunning { engine.stop() }
     }
 
     /// Runs on the audio thread.
-    private func process(_ input: AVAudioPCMBuffer) {
-        let (buffer, converter, suppressed, onLevel) = state.withLock { ($0.buffer, $0.converter, $0.suppressed, $0.onLevel) }
-        guard let buffer, let converter else { return }
+    private func process(_ input: AVAudioPCMBuffer, generation: UInt64) {
+        let (current, converter, suppressed) = state.withLock { ($0.generation, $0.converter, $0.suppressed) }
+        guard generation == current, let converter else { return }
 
         let ratio = Self.targetFormat.sampleRate / input.format.sampleRate
         let capacity = AVAudioFrameCount(Double(input.frameLength) * ratio) + 32
@@ -119,9 +124,11 @@ nonisolated final class AudioCaptureEngine: @unchecked Sendable {
         var sum: Float = 0
         for s in samples { sum += s * s }
         let rms = samples.isEmpty ? 0 : (sum / Float(samples.count)).squareRoot()
-        onLevel?(suppressed ? 0 : rms)
-
-        guard !suppressed else { return }
-        buffer.append(samples, at: ProcessInfo.processInfo.systemUptime)
+        state.withLock { state in
+            guard generation == state.generation, let buffer = state.buffer else { return }
+            let muted = suppressed || state.suppressed
+            state.onLevel?(muted ? 0 : rms)
+            if !muted { buffer.append(samples, at: ProcessInfo.processInfo.systemUptime) }
+        }
     }
 }

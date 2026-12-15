@@ -4,6 +4,8 @@ import Foundation
 /// Starts, updates and ends the listening Live Activity.
 final class ListeningActivityController {
     private var activity: Activity<ListeningActivityAttributes>?
+    private var latest: ListeningActivityAttributes.ContentState?
+    private var updateTask: Task<Void, Never>?
 
     var areActivitiesEnabled: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
 
@@ -13,8 +15,9 @@ final class ListeningActivityController {
             Log.audio.notice("Live Activities disabled; listening indicator limited to the system mic indicator")
             return
         }
-        let state = ListeningActivityAttributes.ContentState(status: .listening, rewindSeconds: rewindSeconds, startedAt: startedAt, lastAnswer: nil)
+        let state = ListeningActivityAttributes.ContentState(status: .listening, rewindSeconds: rewindSeconds, startedAt: startedAt)
         do {
+            latest = state
             activity = try Activity.request(
                 attributes: ListeningActivityAttributes(languageName: languageName),
                 content: ActivityContent(state: state, staleDate: nil)
@@ -24,18 +27,25 @@ final class ListeningActivityController {
         }
     }
 
-    func update(status: ListeningActivityAttributes.Status, rewindSeconds: Int? = nil, lastAnswer: String?? = nil) {
-        guard let activity else { return }
-        var state = activity.content.state
+    func update(status: ListeningActivityAttributes.Status, rewindSeconds: Int? = nil) {
+        guard let activity, var state = latest else { return }
         state.status = status
         if let rewindSeconds { state.rewindSeconds = rewindSeconds }
-        if let lastAnswer { state.lastAnswer = lastAnswer.map { String($0.prefix(90)) } }
-        Task { await activity.update(ActivityContent(state: state, staleDate: nil)) }
+        latest = state
+        let previous = updateTask
+        updateTask = Task {
+            await previous?.value
+            guard !Task.isCancelled else { return }
+            await activity.update(ActivityContent(state: state, staleDate: nil))
+        }
     }
 
     func end() {
         guard let activity else { return }
         self.activity = nil
+        latest = nil
+        updateTask?.cancel()
+        updateTask = nil
         Task { await activity.end(nil, dismissalPolicy: .immediate) }
     }
 

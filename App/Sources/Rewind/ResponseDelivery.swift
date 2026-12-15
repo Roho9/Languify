@@ -3,13 +3,15 @@ import Foundation
 import LanguifyKit
 import Observation
 
-/// Speaks explanations and pronunciations, enforcing the delivery policy:
-/// nothing is spoken through the iPhone speaker unless the learner chose
-/// Spoken mode, and speech stops immediately if headphones disconnect.
+/// Automatic speech checks the active output and response preference.
+/// Explicit pronunciation plays on the current route. On route loss we
+/// request an immediate stop. Physical-device testing must verify timing.
 @Observable
 @MainActor
 final class ResponseDelivery: NSObject, AVSpeechSynthesizerDelegate {
     private(set) var isSpeaking = false
+    private var currentUtterance: ObjectIdentifier?
+    private var suppressionTail: Task<Void, Never>?
     private let synthesizer = AVSpeechSynthesizer()
     private let audioSession: AudioSessionController
     private let preferences: PreferencesStore
@@ -21,12 +23,7 @@ final class ResponseDelivery: NSObject, AVSpeechSynthesizerDelegate {
         self.preferences = preferences
         super.init()
         synthesizer.delegate = self
-        Task { [weak self] in
-            guard let events = self?.audioSession.events() else { return }
-            for await event in events where event == .privateOutputLost {
-                self?.stop()
-            }
-        }
+        audioSession.onUnsafeOutput = { [weak self] in self?.stop() }
     }
 
     /// Whether an answer would be spoken right now under the current settings.
@@ -37,9 +34,12 @@ final class ResponseDelivery: NSObject, AVSpeechSynthesizerDelegate {
     /// Speaks an English explanation if the policy allows. Returns whether it spoke.
     @discardableResult
     func deliver(summary: String) -> Bool {
-        guard wouldSpeakAnswers else { return false }
-        speak(summary, languageCode: "en-IN")
-        return true
+        speak(summary, languageCode: "en-IN", automatic: true)
+    }
+
+    func pronounceAutomatically(_ text: String, language: HeritageLanguage) {
+        guard hasVoice(for: language) else { return }
+        speak(text, languageCode: language.configuration.synthesisLanguageCode, automatic: true)
     }
 
     /// Plays a word or phrase in the heritage language. This is an explicit
@@ -48,28 +48,38 @@ final class ResponseDelivery: NSObject, AVSpeechSynthesizerDelegate {
         speak(text, languageCode: language.configuration.synthesisLanguageCode, rate: slow ? 0.32 : 0.45)
     }
 
-    /// True when iOS has a voice for the language. Apple ships a Tamil voice;
-    /// a Malayalam voice may be missing, in which case the UI says so.
+    /// Voice availability varies by device and installed assets.
     func hasVoice(for language: HeritageLanguage) -> Bool {
         AVSpeechSynthesisVoice(language: language.configuration.synthesisLanguageCode) != nil
     }
 
     func stop() {
-        if synthesizer.isSpeaking { synthesizer.stopSpeaking(at: .immediate) }
+        guard let id = currentUtterance else { return }
+        synthesizer.stopSpeaking(at: .immediate)
+        finished(id)
     }
 
-    private func speak(_ text: String, languageCode: String, rate: Float = 0.5) {
+    @discardableResult
+    private func speak(_ text: String, languageCode: String, rate: Float = 0.5, automatic: Bool = false) -> Bool {
+        guard audioSession.practiceRecorder == nil else { return false }
+        audioSession.refreshRoute()
+        guard !automatic || wouldSpeakAnswers else { return false }
         stop()
         if !audioSessionIsActiveForRecording {
-            try? audioSession.configureForPlaybackOnly()
+            do { try audioSession.configureForPlaybackOnly() } catch { return false }
         }
+        audioSession.refreshRoute()
+        guard !automatic || wouldSpeakAnswers else { return false }
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = AVSpeechSynthesisVoice(language: languageCode) ?? AVSpeechSynthesisVoice(language: "en-US")
         utterance.rate = rate
         utterance.prefersAssistiveTechnologySettings = true
+        suppressionTail?.cancel()
         setCaptureSuppressed?(true)
         isSpeaking = true
+        currentUtterance = ObjectIdentifier(utterance)
         synthesizer.speak(utterance)
+        return true
     }
 
     private var audioSessionIsActiveForRecording: Bool {
@@ -77,33 +87,23 @@ final class ResponseDelivery: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        Task { @MainActor in self.finished() }
+        let id = ObjectIdentifier(utterance)
+        Task { @MainActor in self.finished(id) }
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
-        Task { @MainActor in self.finished() }
+        let id = ObjectIdentifier(utterance)
+        Task { @MainActor in self.finished(id) }
     }
 
-    private func finished() {
+    private func finished(_ id: ObjectIdentifier) {
+        guard id == currentUtterance else { return }
+        currentUtterance = nil
         isSpeaking = false
         // Small tail so room echo of the last word is not captured.
-        Task {
-            try? await Task.sleep(for: .milliseconds(300))
+        suppressionTail = Task {
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
             if !self.isSpeaking { self.setCaptureSuppressed?(false) }
-        }
-    }
-}
-
-nonisolated extension AudioSessionEvent: Equatable {
-    static func == (lhs: AudioSessionEvent, rhs: AudioSessionEvent) -> Bool {
-        switch (lhs, rhs) {
-        case (.interruptionBegan, .interruptionBegan), (.privateOutputLost, .privateOutputLost),
-             (.routeChanged, .routeChanged), (.mediaServicesReset, .mediaServicesReset):
-            true
-        case (.interruptionEnded(let a), .interruptionEnded(let b)):
-            a == b
-        default:
-            false
         }
     }
 }

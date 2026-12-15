@@ -5,8 +5,9 @@ import Testing
 
 /// Fault-injection tests for the rewind pipeline. Each scenario must end in a
 /// defined outcome with the right user-facing state, never a crash or a hang.
+extension RewindIntegrationTests {
 @MainActor
-@Suite(.serialized)
+@Suite
 struct ReliabilityTests {
     init() {
         StubURLProtocol.handler = nil
@@ -92,4 +93,5 @@ struct ReliabilityTests {
         #expect(h.repository.entries().first?.encounterCount == 10)
         #expect(h.preferences.ledger.used(.rewindQuestion) == 10)
     }
+}
 }

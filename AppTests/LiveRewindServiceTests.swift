@@ -5,8 +5,9 @@ import Testing
 
 /// Integration tests for the pipeline: audio snapshot -> transcription ->
 /// explanation request -> validation -> vocabulary journal.
+extension RewindIntegrationTests {
 @MainActor
-@Suite(.serialized)
+@Suite
 struct LiveRewindServiceTests {
     init() {
         StubURLProtocol.handler = nil
@@ -105,8 +106,9 @@ struct LiveRewindServiceTests {
         #expect(followUp.transcript?.primaryText == "avanu bhayankara madi aanu")
         #expect(h.repository.entries().isEmpty)
 
-        // The follow-up reuses the transcript even after the session ends.
-        h.audio.isSessionActive = false
+        // The same-session clarification reuses the original transcript for free.
+        #expect(h.preferences.ledger.used(.rewindQuestion) == 0)
+        h.audio.audio = AudioSnapshot(samples: [], sampleRate: 16_000)
         StubURLProtocol.handler = { _ in (200, Fixtures.explanationJSON()) }
         var next = followUp
         next.clarification = ClarificationAnswer(question: prompt.question, chosenOption: "madi")
@@ -115,6 +117,57 @@ struct LiveRewindServiceTests {
         }
         let body = String(decoding: StubURLProtocol.lastBody ?? Data(), as: UTF8.self)
         #expect(body.contains("\"chosen_option\":\"madi\""))
+        #expect(h.preferences.ledger.used(.rewindQuestion) == 1)
+
+        h.service.clearSessionHistory()
+        StubURLProtocol.lastBody = nil
+        #expect(await h.service.ask(next) == .notListening)
+        #expect(StubURLProtocol.lastBody == nil)
+    }
+
+    @Test func manualSaveRespectsSessionLifetime() async throws {
+        StubURLProtocol.handler = { _ in (200, Fixtures.explanationJSON()) }
+        let h = RewindHarness(transcriber: transcriber())
+        h.preferences.preferences.autoSaveVocabulary = false
+        guard case .answered(let answer) = await h.service.ask(RewindQuery(question: "q", kind: .word, speakAnswer: false)) else {
+            Issue.record("Expected answer")
+            return
+        }
+        #expect(h.repository.entries().isEmpty)
+        #expect(h.service.saveConfirmed(answer).count == 1)
+        h.service.clearSessionHistory()
+        #expect(h.service.saveConfirmed(answer).isEmpty)
+        #expect(h.service.latestQuery == nil)
+        #expect(h.service.latestOutcome == nil)
+        #expect(h.service.recentAnswers.isEmpty)
+    }
+
+    @Test func stoppedTranscriptionCannotUploadOrRestoreHistory() async {
+        let gate = TranscriptionGate()
+        let h = RewindHarness(transcriber: gate)
+        let request = Task { await h.service.ask(RewindQuery(question: "q", kind: .word, speakAnswer: false)) }
+        await gate.waitForStart()
+        h.service.clearSessionHistory()
+        gate.finish()
+        #expect(await request.value == .notListening)
+        #expect(StubURLProtocol.lastBody == nil)
+        #expect(h.service.latestOutcome == nil)
+        #expect(h.service.recentAnswers.isEmpty)
+        #expect(!h.service.isWorking)
+    }
+
+    @Test func revokedConsentIsCheckedAfterTranscription() async {
+        let gate = TranscriptionGate()
+        let h = RewindHarness(transcriber: gate)
+        let request = Task { await h.service.ask(RewindQuery(question: "q", kind: .word, speakAnswer: false)) }
+        await gate.waitForStart()
+        h.preferences.preferences.cloudProcessingConsent = false
+        gate.finish()
+        guard case .needsCloudConsent = await request.value else {
+            Issue.record("Expected a new consent check")
+            return
+        }
+        #expect(StubURLProtocol.lastBody == nil)
     }
 
     @Test func uncertainAnswersAreNotAutoSaved() async {
@@ -167,4 +220,5 @@ struct LiveRewindServiceTests {
         }
         #expect(h.repository.entries().isEmpty)
     }
+}
 }

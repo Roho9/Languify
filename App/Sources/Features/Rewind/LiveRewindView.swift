@@ -3,7 +3,7 @@ import SwiftUI
 
 struct LiveRewindView: View {
     @Environment(AppServices.self) private var services
-    @State private var outcome: RewindOutcome?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showAskSheet = false
     @State private var askDraft = AskDraft()
     @State private var showPaywall = false
@@ -14,17 +14,20 @@ struct LiveRewindView: View {
             ScrollView {
                 VStack(spacing: 20) {
                     sessionCard
-                    if services.listening.state.isSessionActive || outcome != nil {
+                    if services.listening.state.isSessionActive {
                         questionControls
                     }
                     if services.rewind.isWorking {
                         ProcessingCard(stage: services.rewind.stage ?? "Working")
                     }
-                    if let outcome, !services.rewind.isWorking {
+                    if let outcome = services.rewind.latestOutcome, !services.rewind.isWorking {
                         OutcomeView(outcome: outcome, onAsk: ask, onUpgrade: { showPaywall = true }, onRefine: { draft in
                             askDraft = draft
                             showAskSheet = true
                         })
+                    }
+                    if services.suggestions.isAnalyzing {
+                        ProcessingCard(stage: "Finding words from the last window")
                     }
                     if !services.suggestions.pending.isEmpty {
                         SuggestionsCard()
@@ -46,9 +49,14 @@ struct LiveRewindView: View {
                 }
             }
             .sheet(isPresented: $showPaywall) { PaywallView() }
-            .onChange(of: services.preferences.preferences.rewindDuration) { _, new in
-                services.listening.applyRewindDuration(new)
+            .task(id: services.preferences.language) {
+                await services.speechModels.refresh(for: services.preferences.language)
             }
+        }
+        .id(services.rewind.sessionID)
+        .onChange(of: services.rewind.sessionID) {
+            showAskSheet = false
+            askDraft = AskDraft()
         }
     }
 
@@ -70,9 +78,11 @@ struct LiveRewindView: View {
                         .accessibilityLabel("Microphone on")
                 }
             }
-            WaveformView(levels: listening.levels, isActive: listening.state.isCapturing)
-                .frame(height: 64)
-                .padding(.vertical, 4)
+            if !reduceMotion {
+                WaveformView(levels: listening.levels, isActive: listening.state.isCapturing)
+                    .frame(height: 64)
+                    .padding(.vertical, 4)
+            }
 
             if listening.state.isSessionActive {
                 // The buffer is not observable, so sample it once a second while visible.
@@ -96,7 +106,7 @@ struct LiveRewindView: View {
             GlassEffectContainer(spacing: 12) {
                 HStack(spacing: 12) {
                     if listening.state.isSessionActive {
-                        if listening.state == .paused {
+                        if !listening.state.isCapturing {
                             Button { listening.resume() } label: { Label("Resume", systemImage: "play.fill") }
                                 .secondaryAction()
                                 .glassEffectID("pause", in: glass)
@@ -115,22 +125,36 @@ struct LiveRewindView: View {
                         .glassEffectID("main", in: glass)
                         .accessibilityIdentifier("rewind.stop")
                     } else {
-                        Button {
-                            Task { await listening.start() }
-                        } label: {
-                            Label("Start Listening", systemImage: "waveform")
-                        }
-                        .primaryAction()
-                        .glassEffectID("main", in: glass)
-                        .disabled(listening.state == .requestingPermission || listening.state == .starting)
-                        .accessibilityIdentifier("rewind.start")
+                        StartListeningButton(identifier: "rewind.start")
+                            .glassEffectID("main", in: glass)
                     }
                 }
+            }
+            if listening.state.isSessionActive, services.suggestions.isEnabled {
+                Button("Stop and suggest words") {
+                    Task { await listening.stop(suggestWords: true) }
+                }
+                .buttonStyle(.bordered)
+                Text("Shares the final window as text for suggestions. Choose Stop above to discard it.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            if services.audioSession.needsBluetoothConfirmation,
+               prefs.preferences.responseMode == .adaptive || prefs.preferences.responseMode == .headphonesOnly {
+                Text("Bluetooth speakers and headphones can look alike to iOS. Answers stay on screen until you confirm the output.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Button("I’m wearing \(services.audioSession.outputName)") {
+                    services.audioSession.confirmHeadphones()
+                }
+                .buttonStyle(.bordered)
             }
             if let error = listening.lastError {
                 Label(error, systemImage: "exclamationmark.triangle")
                     .font(.footnote)
                     .foregroundStyle(.orange)
+            }
+            if AppConfiguration.apiBaseURL == nil {
+                Text("This build supports local transcripts. AI explanations need a configured service.")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
             if !services.speechModels.isReady(for: services.preferences.language) {
                 ModelMissingNote()
@@ -173,7 +197,7 @@ struct LiveRewindView: View {
         let answers = services.rewind.recentAnswers
         if !answers.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
-                SectionHeader(title: "This session", subtitle: "Cleared when you stop listening. Words are saved to your journal.")
+                SectionHeader(title: "This session", subtitle: "Cleared when you stop. Saved words stay in your journal.")
                 ForEach(answers) { answer in
                     NavigationLink {
                         ExplanationDetailView(answer: answer)
@@ -191,8 +215,9 @@ struct LiveRewindView: View {
     private func ask(_ query: RewindQuery) {
         var query = query
         query.askedAt = ProcessInfo.processInfo.systemUptime
+        if query.sessionID == nil { query.sessionID = services.rewind.sessionID }
         Task {
-            outcome = await services.rewind.ask(query)
+            _ = await services.rewind.ask(query)
         }
     }
 
@@ -218,7 +243,7 @@ struct LiveRewindView: View {
         let route = "Mic: \(services.audioSession.inputName) \u{00B7} Answers: \(services.audioSession.outputName)"
         switch listening.state {
         case .idle, .failed: return "Start a session before a conversation. Only the last \(services.preferences.preferences.rewindDuration.label) are kept."
-        case .interrupted: return "Siri or a call has the mic. What was said before is still available."
+        case .interrupted: return "Recording is interrupted. You can ask about earlier speech or tap Resume when ready."
         default: return route
         }
     }
@@ -250,9 +275,11 @@ struct ModelMissingNote: View {
     var body: some View {
         let language = services.preferences.language
         VStack(alignment: .leading, spacing: 8) {
-            Label("The \(language.displayName) speech model isn't downloaded yet. Questions need it.", systemImage: "arrow.down.circle")
+            Label("Live Rewind needs on-device \(language.displayName) recognition. English is optional.", systemImage: "arrow.down.circle")
                 .font(.footnote)
             ForEach(services.speechModels.requiredLocales(for: language), id: \.self) { ModelStatusRow(localeIdentifier: $0) }
+            NavigationLink("Practise a family reply offline") { FirstConversationView() }
+                .buttonStyle(.bordered)
         }
         .foregroundStyle(.secondary)
     }
@@ -261,17 +288,11 @@ struct ModelMissingNote: View {
 private struct SiriTipCard: View {
     var body: some View {
         Card {
-            Label("Hands-free with Siri and AirPods", systemImage: "airpods.pro")
+            Label("Try a Shortcut", systemImage: "mic.badge.plus")
                 .font(.headline)
-            Text("Start a session, then lock your phone. When you hear something unfamiliar, say:")
+            Text("After you start listening here, try asking Siri, “Ask Languify what that word meant.” You may need to unlock your phone. Siri can interrupt the mic.")
                 .font(.subheadline).foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 6) {
-                Text("\u{201C}Siri, ask Languify what that word meant\u{201D}")
-                Text("\u{201C}Siri, ask Languify what that sentence meant\u{201D}")
-                Text("\u{201C}Siri, ask Languify how to respond\u{201D}")
-            }
-            .font(.subheadline.italic())
-            Text("Keep your iPhone on the table if you can: its microphone hears the room better than a pocket or AirPods.")
+            Text("Only Spoken mode lets Siri read an answer aloud. Otherwise, open Rewind for the result. You can always tap a question in the app.")
                 .font(.footnote).foregroundStyle(.secondary)
         }
     }
@@ -291,5 +312,48 @@ private struct CompactAnswerRow: View {
                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
             }
         }
+    }
+}
+
+/// Home and Rewind share the same one-session participant notice.
+struct StartListeningButton: View {
+    let identifier: String
+    @Environment(AppServices.self) private var services
+    @State private var confirming = false
+
+    var body: some View {
+        let listening = services.listening
+        Button {
+            confirming = true
+        } label: {
+            Label("Start Listening", systemImage: "waveform")
+        }
+        .primaryAction()
+        .disabled(listening.state == .requestingPermission || listening.state == .starting)
+        .accessibilityIdentifier(identifier)
+        .alert("Does everyone agree?", isPresented: $confirming) {
+            Button("Everyone agrees. Start listening") {
+                Task {
+                    await listening.startAfterParticipantConsent()
+                    if listening.state.isCapturing || listening.lastError != nil { services.selectedTab = .rewind }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(notice)
+        }
+    }
+
+    private var notice: String {
+        let prefs = services.preferences.preferences
+        var notice = "Tell everyone before you start. Languify records up to \(prefs.rewindDuration.label) at a time in memory and transcribes on this iPhone. It may keep listening when locked. Stop if anyone withdraws."
+        if prefs.cloudProcessingConsent {
+            notice += " Explain that questions share recent text with Languify and its AI provider."
+            if services.suggestions.isEnabled {
+                notice += " Stop and suggest words shares text from the final window."
+            }
+        }
+        if prefs.autoSaveVocabulary { notice += " Saved words can include a sentence." }
+        return notice
     }
 }

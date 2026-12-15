@@ -28,12 +28,8 @@ struct ListeningLiveActivity: Widget {
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     HStack {
-                        if let answer = context.state.lastAnswer {
-                            Text(answer).font(.caption).lineLimit(2)
-                        } else {
-                            Text("Ask Siri: \u{201C}Ask Languify what that word meant\u{201D}")
-                                .font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                        }
+                        Text("Open Live Rewind to ask a question.")
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(2)
                         Spacer()
                         Button(intent: StopListeningIntent()) {
                             Label("Stop", systemImage: "stop.fill")
@@ -49,7 +45,7 @@ struct ListeningLiveActivity: Widget {
                     .monospacedDigit()
                     .frame(maxWidth: 44)
             } minimal: {
-                Image(systemName: "waveform")
+                Image(systemName: symbol(for: context.state.status))
             }
         }
     }
@@ -75,7 +71,7 @@ private struct LockScreenListeningView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Languify \u{00B7} \(context.attributes.languageName)")
                     .font(.headline)
-                Text(context.state.lastAnswer ?? "\(context.state.status.label) \u{00B7} keeping the last \(context.state.rewindSeconds) seconds")
+                Text("\(context.state.status.label) \u{00B7} keeping the last \(context.state.rewindSeconds) seconds")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)

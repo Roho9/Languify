@@ -1,52 +1,53 @@
 import AVFoundation
 import Foundation
+import UIKit
 
 /// Audio session events the listening session reacts to.
 nonisolated enum AudioSessionEvent: Sendable {
     case interruptionBegan
     case interruptionEnded(shouldResume: Bool)
-    /// A private output (AirPods, wired headphones) went away. Any speech in
-    /// progress must stop so it does not continue out of the speaker.
-    case privateOutputLost
-    case routeChanged
     case mediaServicesReset
 }
 
 /// Configures `AVAudioSession` for Live Rewind and reports interruptions and
 /// route changes.
 ///
-/// Routing decision: the category allows Bluetooth A2DP but not HFP. With
-/// AirPods connected, iOS then plays answers through the AirPods in high
-/// quality while recording from the iPhone's own microphone. That is what we
-/// want: AirPods microphones beam-form toward the wearer and would mostly
-/// capture the user, not the family members speaking across the table.
+/// Request A2DP for playback and the built-in microphone for capture. The
+/// actual route is controlled by iOS and must be checked on each device.
 @Observable
 final class AudioSessionController {
     private(set) var headphonesConnected = false
+    private var bluetoothUID: String?
+    private var confirmedBluetoothUID: String?
+    var needsBluetoothConfirmation: Bool { bluetoothUID != nil && !headphonesConnected }
+
+    /// A2DP alone is insufficient evidence that a route is private. The
+    /// confirmation is never persisted and expires on disconnect or stop.
+    func confirmHeadphones() {
+        let displayed = bluetoothUID
+        refreshRoute()
+        guard displayed == bluetoothUID else { return }
+        confirmedBluetoothUID = bluetoothUID
+        refreshRoute()
+    }
+
+    func forgetHeadphones() {
+        confirmedBluetoothUID = nil
+        refreshRoute()
+    }
+
+    weak var practiceRecorder: UtteranceRecorder?
+    var onUnsafeOutput: (() -> Void)?
+
     private(set) var outputName = "iPhone"
     private(set) var inputName = "iPhone Microphone"
 
     private var observers: [NSObjectProtocol] = []
-    private var subscribers: [UUID: AsyncStream<AudioSessionEvent>.Continuation] = [:]
+    var onCaptureEvent: ((AudioSessionEvent) -> Void)?
 
     init() {
         observe()
         refreshRoute()
-    }
-
-    /// A new stream of session events. Each subscriber gets every event.
-    func events() -> AsyncStream<AudioSessionEvent> {
-        let (stream, continuation) = AsyncStream.makeStream(of: AudioSessionEvent.self)
-        let id = UUID()
-        subscribers[id] = continuation
-        continuation.onTermination = { [weak self] _ in
-            Task { @MainActor in self?.subscribers[id] = nil }
-        }
-        return stream
-    }
-
-    private func broadcast(_ event: AudioSessionEvent) {
-        for continuation in subscribers.values { continuation.yield(event) }
     }
 
     func configureForListening() throws {
@@ -78,26 +79,33 @@ final class AudioSessionController {
         do {
             try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         } catch {
-            Log.audio.error("Session deactivate failed: \(error.localizedDescription, privacy: .public)")
+            Log.audio.error("Session deactivate failed")
         }
         refreshRoute()
     }
 
     func refreshRoute() {
         let route = AVAudioSession.sharedInstance().currentRoute
-        headphonesConnected = route.outputs.contains { Self.privatePorts.contains($0.portType) }
+        let output = route.outputs.count == 1 ? route.outputs.first : nil
+        if let output, Self.bluetoothPorts.contains(output.portType) {
+            bluetoothUID = output.uid
+        } else {
+            bluetoothUID = nil
+        }
+        if confirmedBluetoothUID != bluetoothUID { confirmedBluetoothUID = nil }
+        headphonesConnected = output?.portType == .headphones || confirmedBluetoothUID != nil
         outputName = route.outputs.first?.portName ?? "iPhone"
         inputName = route.inputs.first?.portName ?? "No microphone"
     }
 
-    /// Outputs considered private to the listener. Bluetooth A2DP could in
-    /// principle be a speaker or car; iOS gives no reliable way to tell, so the
-    /// Settings screen explains this.
-    nonisolated static let privatePorts: Set<AVAudioSession.Port> = [.headphones, .bluetoothA2DP, .bluetoothHFP, .bluetoothLE]
+    nonisolated static let bluetoothPorts: Set<AVAudioSession.Port> = [.bluetoothA2DP, .bluetoothHFP, .bluetoothLE]
 
     private func observe() {
         let center = NotificationCenter.default
         let session = AVAudioSession.sharedInstance()
+        observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.practiceRecorder?.cancel() }
+        })
         observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: session, queue: .main) { [weak self] note in
             let typeValue = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
             let optionsValue = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt
@@ -105,10 +113,12 @@ final class AudioSessionController {
                 guard let self, let typeValue, let type = AVAudioSession.InterruptionType(rawValue: typeValue) else { return }
                 switch type {
                 case .began:
-                    self.broadcast(.interruptionBegan)
+                    self.onUnsafeOutput?()
+                    self.practiceRecorder?.cancel()
+                    self.onCaptureEvent?(.interruptionBegan)
                 case .ended:
                     let options = AVAudioSession.InterruptionOptions(rawValue: optionsValue ?? 0)
-                    self.broadcast(.interruptionEnded(shouldResume: options.contains(.shouldResume)))
+                    self.onCaptureEvent?(.interruptionEnded(shouldResume: options.contains(.shouldResume)))
                 @unknown default:
                     break
                 }
@@ -117,20 +127,24 @@ final class AudioSessionController {
         observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: session, queue: .main) { [weak self] note in
             let reasonValue = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
             let previous = note.userInfo?[AVAudioSessionRouteChangePreviousRouteKey] as? AVAudioSessionRouteDescription
-            let lostPrivate = previous?.outputs.contains { Self.privatePorts.contains($0.portType) } ?? false
+            let previousOutputs = previous?.outputs.map(\.uid)
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.refreshRoute()
-                if reasonValue == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue, lostPrivate {
-                    self.broadcast(.privateOutputLost)
+                let outputs = AVAudioSession.sharedInstance().currentRoute.outputs.map(\.uid)
+                if reasonValue == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue || previousOutputs != outputs {
+                    self.forgetHeadphones()
+                    self.onUnsafeOutput?()
                 } else {
-                    self.broadcast(.routeChanged)
+                    self.refreshRoute()
                 }
             }
         })
         observers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: session, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.broadcast(.mediaServicesReset)
+                self?.forgetHeadphones()
+                self?.onUnsafeOutput?()
+                self?.practiceRecorder?.cancel()
+                self?.onCaptureEvent?(.mediaServicesReset)
             }
         })
     }

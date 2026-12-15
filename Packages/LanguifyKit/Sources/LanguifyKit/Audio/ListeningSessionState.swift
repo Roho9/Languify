@@ -54,7 +54,7 @@ public enum ListeningFailure: Equatable, Sendable, Error {
         case .audioEngineFailed(let detail):
             "The microphone couldn't start (\(detail))."
         case .cannotStartInBackground:
-            "iOS only lets Languify start listening while the app is open or from Siri. Open Languify and tap Start Listening."
+            "Open Live Rewind and tap Start Listening while the app is active."
         }
     }
 }
@@ -108,9 +108,9 @@ public struct ListeningStateMachine: Sendable {
              (.interrupted, .captureFailed(let failure)),
              (.paused, .captureFailed(let failure)):
             return .failed(failure)
-        case (.listening, .pauseRequested):
+        case (.listening, .pauseRequested), (.processing, .pauseRequested), (.interrupted, .pauseRequested):
             return .paused
-        case (.paused, .resumeRequested):
+        case (.paused, .resumeRequested), (.interrupted, .resumeRequested):
             return .starting
         case (.listening, .processingBegan):
             return .processing

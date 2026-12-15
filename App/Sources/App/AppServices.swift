@@ -31,7 +31,11 @@ final class AppServices {
         let tokens = SessionTokenProvider(baseURL: AppConfiguration.apiBaseURL)
         let api = LanguifyAPIClient(baseURL: AppConfiguration.apiBaseURL, tokens: tokens)
         let container = LanguifySchema.makeContainer(syncWithICloud: defaults.bool(forKey: SyncSettings.key), inMemory: inMemoryStore)
-        let listening = ListeningSessionManager(audioSession: audioSession, preferences: preferences)
+        let speechModels = SpeechModelManager()
+        let listening = ListeningSessionManager(audioSession: audioSession, preferences: preferences, modelReady: { language in
+            await speechModels.refresh(for: language)
+            return speechModels.isReady(for: language)
+        })
         let delivery = ResponseDelivery(audioSession: audioSession, preferences: preferences)
         let subscriptions = SubscriptionStore(api: api)
         let context = container.mainContext
@@ -50,7 +54,7 @@ final class AppServices {
         self.preferences = preferences
         self.audioSession = audioSession
         self.listening = listening
-        self.speechModels = SpeechModelManager()
+        self.speechModels = speechModels
         self.delivery = delivery
         self.api = api
         self.tokens = tokens
@@ -63,8 +67,22 @@ final class AppServices {
 
         delivery.setCaptureSuppressed = { [weak listening] in listening?.setCaptureSuppressed($0) }
         listening.onSessionWillEnd = { [weak suggestions, weak rewind] buffer in
-            await suggestions?.analyzeEndingSession(buffer)
             rewind?.clearSessionHistory()
+            if let buffer { suggestions?.analyzeEndingSession(buffer) }
+        }
+        preferences.onChange = { [weak listening, weak suggestions, weak rewind, weak delivery, weak audioSession] old, new in
+            if old.language != new.language || (old.cloudProcessingConsent && !new.cloudProcessingConsent) {
+                audioSession?.practiceRecorder?.cancel()
+                listening?.discardSession()
+                suggestions?.dismissAll()
+                rewind?.clearSessionHistory()
+            }
+            if old.responseMode != new.responseMode {
+                PendingClarification.clear()
+                delivery?.stop()
+            }
+            if old.proactiveSuggestions && !new.proactiveSuggestions { suggestions?.dismissAll() }
+            if old.rewindDuration != new.rewindDuration { listening?.applyRewindDuration(new.rewindDuration) }
         }
         ListeningIntentBridge.manager = listening
     }
@@ -81,12 +99,14 @@ final class AppServices {
     /// "Delete all my data": vocabulary, history, preferences, profile,
     /// server-side records and identity. There is never stored audio to delete.
     func deleteEverything() async -> Bool {
-        await listening.stop()
+        preferences.invalidatePrivacyRevision()
+        audioSession.practiceRecorder?.cancel()
+        listening.discardSession()
+        suggestions.dismissAll()
+        rewind.clearSessionHistory()
         let serverOK = await account.deleteAccount()
         repository.deleteAll()
         preferences.resetAll()
-        suggestions.dismissAll()
-        rewind.clearSessionHistory()
         return serverOK
     }
 

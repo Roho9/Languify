@@ -46,7 +46,7 @@ final class SpeechModelManager {
     }
 
     func install(localeIdentifier id: String) async {
-        guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: id)) else {
+        guard SpeechTranscriber.isAvailable, let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: id)) else {
             states[id] = .unsupported
             return
         }
@@ -54,7 +54,7 @@ final class SpeechModelManager {
         do {
             _ = try await AssetInventory.reserve(locale: locale)
             guard let request = try await AssetInventory.assetInstallationRequest(supporting: [module]) else {
-                states[id] = .installed
+                states[id] = await Self.currentState(id)
                 return
             }
             states[id] = .downloading(0)
@@ -65,8 +65,11 @@ final class SpeechModelManager {
                     try? await Task.sleep(for: .milliseconds(250))
                 }
             }
-            defer { poll.cancel() }
-            try await request.downloadAndInstall()
+            do { try await request.downloadAndInstall() } catch {
+                poll.cancel()
+                throw error
+            }
+            poll.cancel()
             states[id] = await Self.currentState(id)
         } catch {
             states[id] = .failed(error.localizedDescription)
@@ -75,7 +78,7 @@ final class SpeechModelManager {
     }
 
     private static func currentState(_ id: String) async -> ModelState {
-        guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: id)) else { return .unsupported }
+        guard SpeechTranscriber.isAvailable, let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: id)) else { return .unsupported }
         let module = SpeechTranscriber(locale: locale, preset: .transcription)
         switch await AssetInventory.status(forModules: [module]) {
         case .installed: return .installed

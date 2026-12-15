@@ -2,17 +2,13 @@ import ActivityKit
 import AppIntents
 import Foundation
 
-/// Live Activity shown while a listening session is active. iOS requires an
-/// active Live Activity for audio recording started from an
-/// `AudioRecordingIntent`, and it doubles as the always-visible indicator
-/// that Languify is listening.
+/// Lock Screen content is limited to session status and controls. Never pass
+/// transcripts, answers or clarification text into ActivityKit.
 struct ListeningActivityAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
         var status: Status
         var rewindSeconds: Int
         var startedAt: Date
-        /// Short English gloss of the latest answer, if any. Never transcript text.
-        var lastAnswer: String?
     }
 
     enum Status: String, Codable, Hashable {
@@ -26,7 +22,7 @@ struct ListeningActivityAttributes: ActivityAttributes {
             case .listening: "Listening"
             case .paused: "Paused"
             case .interrupted: "Mic in use by iOS"
-            case .processing: "Thinking"
+            case .processing: "Listening and thinking"
             }
         }
     }
@@ -45,10 +41,10 @@ struct StopListeningIntent: LiveActivityIntent {
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         #if WIDGET_EXTENSION
-        return .result(dialog: "Stopped.")
+        return .result(dialog: "Open Languify to check and stop listening.")
         #else
         let stopped = await ListeningIntentBridge.stop()
-        return .result(dialog: stopped ? "Stopped listening. The temporary audio is gone." : "Languify wasn't listening.")
+        return .result(dialog: stopped ? "Stopped listening." : "Languify wasn't listening.")
         #endif
     }
 }
