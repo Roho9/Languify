@@ -1,19 +1,29 @@
 import LanguifyKit
 import SwiftUI
 
+/// Shared measurements for content. System text styles, semantic colors
+/// and the asset catalog accent respond to accessibility and appearance.
+enum DesignTokens {
+    static let pageInset: CGFloat = 24
+    static let readingWidth: CGFloat = 560
+    static let surfaceInset: CGFloat = 18
+    static let surfaceRadius: CGFloat = 24
+    static let controlMinimum: CGFloat = 44
+}
+
 // MARK: - Content surfaces
 
 /// Grouped content container. Content uses solid materials; Liquid Glass is
 /// reserved for controls and navigation that float above content, per HIG.
 struct Card<Content: View>: View {
-    var padding: CGFloat = 18
+    var padding: CGFloat = DesignTokens.surfaceInset
     @ViewBuilder var content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) { content }
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.background.secondary, in: .rect(cornerRadius: 24, style: .continuous))
+            .background(.background.secondary, in: .rect(cornerRadius: DesignTokens.surfaceRadius, style: .continuous))
     }
 }
 
@@ -44,12 +54,14 @@ struct PhraseView: View {
     var onPlay: (() -> Void)?
 
     enum Size { case large, regular, compact }
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     @Environment(AppServices.self) private var services
 
     var body: some View {
         let prefs = services.preferences.preferences
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+        return layout {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(Array(lines(prefs).enumerated()), id: \.offset) { index, line in
                     Text(line.text)
@@ -59,15 +71,16 @@ struct PhraseView: View {
                         .accessibilityLabel(line.accessibility)
                 }
             }
-            Spacer(minLength: 0)
+            if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
             if let onPlay {
                 Button(action: onPlay) {
                     Image(systemName: "speaker.wave.2.fill")
                         .font(size == .large ? .title2 : .body)
-                        .frame(minWidth: 44, minHeight: 44)
+                        .frame(minWidth: DesignTokens.controlMinimum, minHeight: DesignTokens.controlMinimum)
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Play pronunciation")
+                .accessibilityHint("Plays through the current audio output")
             }
         }
     }
@@ -113,7 +126,7 @@ struct StatusBadge: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .background(color.opacity(0.15), in: .capsule)
-            .foregroundStyle(color)
+            .foregroundStyle(.primary)
     }
     private var color: Color {
         switch status {

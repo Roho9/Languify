@@ -45,7 +45,7 @@ private struct ReplyExerciseView<Next: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            SectionHeader(title: example.scene, subtitle: "An offline example in \(language.displayName). The microphone stays off for this exercise.")
+            SectionHeader(title: example.scene, subtitle: "An offline example in \(language.displayName). This exercise uses no microphone.")
             Card {
                 Label("A relative asks", systemImage: "bubble.left").font(.subheadline.weight(.medium))
                 PhraseView(nativeScript: example.question.nativeScript, transliteration: example.question.transliteration, english: "", size: .large)

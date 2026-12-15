@@ -87,6 +87,7 @@ struct PronunciationPracticeView: View {
 struct RecordButton: View {
     let recorder: UtteranceRecorder
     let onResult: (TranscriptSegment?) -> Void
+    @State private var pending: Task<Void, Never>?
 
     var body: some View {
         VStack(spacing: 12) {
@@ -98,10 +99,15 @@ struct RecordButton: View {
                 Text(error).font(.footnote).foregroundStyle(.secondary)
             }
             Button {
-                Task {
+                guard pending == nil else { return }
+                pending = Task {
+                    defer { if !Task.isCancelled { pending = nil } }
+                    guard !Task.isCancelled else { return }
                     switch recorder.state {
                     case .idle: await recorder.start()
-                    case .recording: onResult(await recorder.stopAndTranscribe())
+                    case .recording:
+                        let result = await recorder.stopAndTranscribe()
+                        if !Task.isCancelled { onResult(result) }
                     case .transcribing: break
                     }
                 }
@@ -112,8 +118,13 @@ struct RecordButton: View {
             .buttonStyle(.glassProminent)
             .controlSize(.large)
             .tint(recorder.state == .recording ? .red : .accentColor)
-            .disabled(recorder.state == .transcribing)
+            .disabled(recorder.state == .transcribing || pending != nil)
             .accessibilityIdentifier("record.button")
+        }
+        .onDisappear {
+            pending?.cancel()
+            pending = nil
+            recorder.cancel()
         }
     }
 

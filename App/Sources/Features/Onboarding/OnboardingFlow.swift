@@ -7,6 +7,8 @@ import SwiftUI
 struct OnboardingFlow: View {
     @Environment(AppServices.self) private var services
     @State private var step: Step = .welcome
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     enum Step: Int, CaseIterable {
         case welcome, language, abilities, goals, display, responses, privacy, setup
@@ -34,18 +36,20 @@ struct OnboardingFlow: View {
                     case .setup: SetupStep()
                     }
                 }
-                .padding(24)
-                .frame(maxWidth: 560)
+                .padding(DesignTokens.pageInset)
+                .frame(maxWidth: DesignTokens.readingWidth)
                 .frame(maxWidth: .infinity)
             }
+            .id(step)
             .scrollBounceBehavior(.basedOnSize)
             footer
         }
-        .animation(.smooth, value: step)
+        .animation(reduceMotion ? nil : .smooth, value: step)
     }
 
     private var footer: some View {
-        HStack(spacing: 12) {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
             if step != .welcome {
                 Button("Back") { move(-1) }
                     .buttonStyle(.glass)
@@ -62,7 +66,7 @@ struct OnboardingFlow: View {
             .disabled(step == .goals && services.preferences.preferences.goals.isEmpty)
             .accessibilityIdentifier("onboarding.continue")
         }
-        .padding(.horizontal, 24)
+        .padding(.horizontal, DesignTokens.pageInset)
         .padding(.vertical, 16)
     }
 
@@ -79,10 +83,10 @@ private struct StepHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Image(systemName: symbol)
-                .font(.system(size: 40, weight: .medium))
+                .font(.largeTitle.weight(.medium))
                 .foregroundStyle(.tint)
                 .accessibilityHidden(true)
-            Text(title).font(.largeTitle.bold())
+            Text(title).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
             Text(subtitle).font(.body).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -95,26 +99,37 @@ private struct WelcomeStep: View {
         VStack(alignment: .leading, spacing: 24) {
             StepHeader(
                 symbol: "bubble.left.and.text.bubble.right",
-                title: "You already understand more than you think.",
-                subtitle: "Languify helps you turn the Tamil or Malayalam you grew up hearing into words you can say."
+                title: "Find your reply.",
+                subtitle: "You follow the conversation at home. When it’s your turn, the words come out in English. Practise your next reply in Tamil or Malayalam."
             )
-            Card {
-                Label("Ask about a word right after you hear it, without stopping the conversation.", systemImage: "waveform.badge.magnifyingglass")
-                Label("Every word you ask about becomes part of your own vocabulary journal.", systemImage: "character.book.closed")
-                Label("Practise speaking with lessons built from your real conversations.", systemImage: "mic")
+            VStack(alignment: .leading, spacing: 20) {
+                Label("Start with a family conversation you can try offline.", systemImage: "bubble.left.and.bubble.right")
+                Label("Use Live Rewind with everyone’s permission to revisit a word you just heard.", systemImage: "waveform.badge.magnifyingglass")
+                Label("Save words in context and practise saying them out loud.", systemImage: "character.book.closed")
             }
             .font(.body)
+            .labelStyle(WelcomeLabel())
             Text("No account needed.").font(.footnote).foregroundStyle(.secondary)
         }
     }
 }
 
+private struct WelcomeLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            configuration.icon.font(.title3).foregroundStyle(.tint).frame(width: 30).accessibilityHidden(true)
+            configuration.title
+        }
+    }
+}
+
 private struct LanguageStep: View {
+    @State private var showExample = false
     @Binding var language: HeritageLanguage
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            StepHeader(symbol: "globe.asia.australia", title: "Which language did you grow up hearing?", subtitle: "You can change this later in Settings.")
+            StepHeader(symbol: "globe.asia.australia", title: "Which language did you grow up hearing?", subtitle: "You can change this later in Profile.")
             ForEach(HeritageLanguage.allCases) { lang in
                 Button {
                     language = lang
@@ -136,6 +151,26 @@ private struct LanguageStep: View {
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(language == lang ? .isSelected : [])
                 .accessibilityIdentifier("language.\(lang.rawValue)")
+            }
+            Button {
+                showExample = true
+            } label: {
+                Label("Try a \(language.displayName) reply", systemImage: "text.bubble")
+            }
+            .secondaryAction()
+            .accessibilityIdentifier("onboarding.example")
+            Text("An optional dinner table example. No microphone or internet needed.")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+        .sheet(isPresented: $showExample) {
+            NavigationStack {
+                FirstConversationView()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showExample = false }
+                                .accessibilityIdentifier("onboarding.example.done")
+                        }
+                    }
             }
         }
     }
@@ -241,7 +276,7 @@ private struct ResponseStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            StepHeader(symbol: "airpods.pro", title: "How should Languify answer?", subtitle: "During a conversation, short answers can play privately in your AirPods.")
+            StepHeader(symbol: "airpods.pro", title: "How should Languify answer?", subtitle: "Choose how Live Rewind delivers answers. For Bluetooth audio, confirm your headphones in Rewind first.")
             ForEach(ResponseMode.allCases) { option in
                 Button {
                     mode = option
@@ -260,6 +295,7 @@ private struct ResponseStep: View {
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(mode == option ? .isSelected : [])
             }
             VStack(alignment: .leading, spacing: 8) {
                 Text("Rewind window").font(.headline)
@@ -267,7 +303,7 @@ private struct ResponseStep: View {
                 Picker("Rewind window", selection: $duration) {
                     ForEach(RewindDuration.allCases) { Text($0.label).tag($0) }
                 }
-                .pickerStyle(.segmented)
+                .pickerStyle(.menu)
             }
         }
     }
@@ -278,21 +314,22 @@ private struct PrivacyStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            StepHeader(symbol: "lock.shield", title: "Your conversations stay yours", subtitle: "Here's exactly what happens to audio.")
+            StepHeader(symbol: "lock.shield", title: "Before you listen", subtitle: "Live Rewind starts only when you choose to listen.")
             Card {
-                Label("Languify only listens after you start a session, and iOS shows the microphone indicator the whole time.", systemImage: "mic.badge.plus")
-                Label("Only the last 30 seconds to 2 minutes are kept, in memory. Older audio is erased continuously, and everything is erased when you stop.", systemImage: "clock.arrow.circlepath")
-                Label("Speech is turned into text on your iPhone. Audio is never uploaded or saved.", systemImage: "iphone")
-                Label("When you ask a question, only the text of that short window is sent to Languify's AI service to explain it. Languify doesn't store it, and it isn't used to train AI models.", systemImage: "text.bubble")
+                Label("Ask everyone first. Tap Start Listening, then use Rewind when a word is unfamiliar.", systemImage: "mic.badge.plus")
+                Label("Only your chosen window of 30 seconds to 2 minutes stays in memory. Stopping clears the rolling buffer.", systemImage: "clock.arrow.circlepath")
+                Label("Your iPhone turns speech into text. Languify never uploads or saves the audio.", systemImage: "iphone")
+                Label("Explained words and a sentence are saved to your journal by default. You can turn off automatic saving in Profile.", systemImage: "character.book.closed")
             }
             .font(.subheadline)
+            Text(AppConfiguration.aiDisclosure).font(.subheadline)
             Toggle(isOn: $cloudConsent) {
-                VStack(alignment: .leading) {
-                    Text("Allow AI explanations").font(.headline)
-                    Text("Sends the transcribed text of the rewind window when you ask. You can change this any time.").font(.footnote).foregroundStyle(.secondary)
-                }
+                Text("Allow AI explanations").font(.headline)
             }
+            .disabled(AppConfiguration.apiBaseURL == nil || AppConfiguration.isRunningTests)
             .accessibilityIdentifier("onboarding.cloudConsent")
+            Text("When you ask, share the recent transcript, your question, language, self-ratings and recent vocabulary for context. AI lessons and conversation practice ask before sharing. Change this in Profile under Privacy & consent.")
+                .font(.footnote).foregroundStyle(.secondary)
             RecordingConsentNote()
         }
     }
@@ -303,7 +340,7 @@ struct RecordingConsentNote: View {
         Card {
             Label("Let people know", systemImage: "person.2.wave.2")
                 .font(.headline)
-            Text("Languify processes what other people say. Tell the people you're talking with that you use a listening app to help with the language, and follow the recording laws where you live. Some places require everyone's consent, even for audio that's never saved.")
+            Text("Tell everyone what Languify hears, which text it may share and what you save. Get everyone’s agreement before starting, ask again if someone joins and stop if anyone changes their mind. Follow local recording laws. Microphone access alone doesn’t give you anyone else’s permission.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
@@ -313,11 +350,12 @@ struct RecordingConsentNote: View {
 private struct SetupStep: View {
     @Environment(AppServices.self) private var services
     @State private var micStatus = AVAudioApplication.shared.recordPermission
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         let language = services.preferences.language
         VStack(alignment: .leading, spacing: 20) {
-            StepHeader(symbol: "checklist", title: "Two quick setup steps", subtitle: "Both happen on your iPhone.")
+            StepHeader(symbol: "checklist", title: "Set up listening", subtitle: "Optional for now. Family replies, quizzes and flashcards work without a microphone.")
             Card {
                 HStack {
                     Label("Microphone", systemImage: "mic")
@@ -347,13 +385,16 @@ private struct SetupStep: View {
                 ForEach(services.speechModels.requiredLocales(for: language), id: \.self) { id in
                     ModelStatusRow(localeIdentifier: id)
                 }
-                Text("Downloads Apple's on-device \(language.displayName) and Indian English speech models so transcription never needs the internet.")
+                Text("Model availability depends on your iPhone and language. Installed models transcribe speech on this device.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            Text("You can finish later; Languify will remind you before your first session.")
+            Text("You can return to Speech models in Profile at any time.")
                 .font(.footnote).foregroundStyle(.secondary)
         }
-        .task { await services.speechModels.refresh(for: language) }
+        .task { if !AppConfiguration.isRunningTests { await services.speechModels.refresh(for: language) } }
+        .onChange(of: scenePhase) {
+            if scenePhase == .active { micStatus = AVAudioApplication.shared.recordPermission }
+        }
     }
 
     private func openSettings() {
