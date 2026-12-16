@@ -29,7 +29,8 @@ struct MainTabView: View {
                 VocabularyListView()
             }
             Tab("Learn", systemImage: "graduationcap", value: AppTab.learn) {
-                LearnView()
+                // Close the previous language’s question set, practice target and in-flight lesson.
+                LearnView().id(services.preferences.language)
             }
             Tab("Profile", systemImage: "person.crop.circle", value: AppTab.profile) {
                 SettingsView()

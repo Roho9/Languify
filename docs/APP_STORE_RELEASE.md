@@ -33,7 +33,7 @@ Add this paragraph to the description only after both languages, participant not
 ### Required founder inputs
 
 - Confirm the seller, copyright holder and year, rights to the name and icon, territories, price selection, distribution method and primary language. No trademark search, licensing clearance or price approval is implied.
-- Publish a support page with real, monitored contact details, troubleshooting and an accessible deletion route. Publish a privacy policy covering audio, permission withdrawal, all processors, retention periods, export, deletion, iCloud and support. Test both HTTPS pages on a signed-out device. Supply the same URLs to the app and App Store Connect. Neither URL is supplied by this packet.
+- Complete the [support page draft](SUPPORT.md) and publish it with real, monitored contact details, troubleshooting and an accessible deletion route. Complete the [draft privacy notice](PRIVACY.md) and publish a policy covering audio, permission withdrawal, all processors, retention periods, export, deletion, iCloud and support. Test both HTTPS pages on a signed-out device. Supply the same URLs to the app and App Store Connect. Neither URL is supplied by this packet.
 - Confirm the [standard Apple EULA](https://www.apple.com/legal/internet-services/itunes/dev/stdeula/) or obtain approved custom terms. Enter the real review contact, phone and email directly in App Store Connect. Keep credentials, personal details and agreements out of Git.
 
 ## Screenshot plan

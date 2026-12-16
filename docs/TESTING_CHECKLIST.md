@@ -88,3 +88,4 @@ Device: ______ iOS: ______ AirPods: ______ Build: ______ Date: ______
 | G1 | VoiceOver through onboarding, Rewind, a flashcard session | Every control labelled, order sensible | |
 | G2 | Largest Dynamic Type size | No clipped text in cards | |
 | G3 | Reduce Motion | Waveform does not animate | |
+| G4 | Start Quick Check, play a word if available and change language in Profile. Repeat during speaking practice | Prior audio stops. Learn reopens with the new language and no previous questions, prompts or partial score. | |

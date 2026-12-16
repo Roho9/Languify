@@ -39,7 +39,7 @@ struct LearnView: View {
                     if AppConfiguration.apiBaseURL != nil && (AppConfiguration.storeEnabled || resolver.has(.conversationPractice) || resolver.has(.personalizedLessons)) {
                         onlinePractice(resolver)
                     } else {
-                        Text("Online tutoring and AI lessons are unavailable in this build. Family replies and pronunciation practice work on this iPhone.")
+                        Text("Try Family replies offline. Speaking feedback needs a supported speech model. Online tutoring and AI lessons are unavailable in this build.")
                             .font(.subheadline).foregroundStyle(.secondary)
                     }
 

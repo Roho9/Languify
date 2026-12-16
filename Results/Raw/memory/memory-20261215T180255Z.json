@@ -1,0 +1,380 @@
+{
+  "metadata" : {
+    "benchmark" : "memory",
+    "buildConfiguration" : "release",
+    "chip" : "Apple M5 Pro",
+    "environment" : "macOS host process phys_footprint; one fresh process per measurement; not an iPhone measurement",
+    "gitCommit" : "bbe4b5d",
+    "gitDirty" : false,
+    "machine" : "Mac17,9",
+    "memoryGB" : 48,
+    "notes" : [
+
+    ],
+    "osVersion" : "Version 27.0.1 (Build 26A434)",
+    "runID" : "memory-20261215T180255Z",
+    "timestamp" : "2026-12-15T18:02:55Z"
+  },
+  "results" : [
+    {
+      "capacitySeconds" : 30,
+      "fillDeltaBytes" : 983040,
+      "footprintAfterClearBytes" : 6242856,
+      "footprintAfterFillBytes" : 3310096,
+      "footprintAfterSnapshotBytes" : 6210064,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "baseline_v1_int16_ring",
+      "peakDuringSnapshotDeltaBytes" : 3883008
+    },
+    {
+      "capacitySeconds" : 30,
+      "fillDeltaBytes" : 983040,
+      "footprintAfterClearBytes" : 6242856,
+      "footprintAfterFillBytes" : 3310096,
+      "footprintAfterSnapshotBytes" : 6210064,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "baseline_v1_int16_ring",
+      "peakDuringSnapshotDeltaBytes" : 3883008
+    },
+    {
+      "capacitySeconds" : 30,
+      "fillDeltaBytes" : 983040,
+      "footprintAfterClearBytes" : 6242856,
+      "footprintAfterFillBytes" : 3310096,
+      "footprintAfterSnapshotBytes" : 6210064,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "baseline_v1_int16_ring",
+      "peakDuringSnapshotDeltaBytes" : 3883008
+    },
+    {
+      "capacitySeconds" : 60,
+      "fillDeltaBytes" : 1949696,
+      "footprintAfterClearBytes" : 10076688,
+      "footprintAfterFillBytes" : 4276752,
+      "footprintAfterSnapshotBytes" : 10076688,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "baseline_v1_int16_ring",
+      "peakDuringSnapshotDeltaBytes" : 7749632
+    },
+    {
+      "capacitySeconds" : 60,
+      "fillDeltaBytes" : 1949696,
+      "footprintAfterClearBytes" : 10076688,
+      "footprintAfterFillBytes" : 4276752,
+      "footprintAfterSnapshotBytes" : 10076688,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "baseline_v1_int16_ring",
+      "peakDuringSnapshotDeltaBytes" : 7749632
+    },
+    {
+      "capacitySeconds" : 60,
+      "fillDeltaBytes" : 1949696,
+      "footprintAfterClearBytes" : 10076688,
+      "footprintAfterFillBytes" : 4276752,
+      "footprintAfterSnapshotBytes" : 10076688,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "baseline_v1_int16_ring",
+      "peakDuringSnapshotDeltaBytes" : 7749632
+    },
+    {
+      "capacitySeconds" : 120,
+      "fillDeltaBytes" : 3866624,
+      "footprintAfterClearBytes" : 17760784,
+      "footprintAfterFillBytes" : 6193680,
+      "footprintAfterSnapshotBytes" : 17760784,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "baseline_v1_int16_ring",
+      "peakDuringSnapshotDeltaBytes" : 15433728
+    },
+    {
+      "capacitySeconds" : 120,
+      "fillDeltaBytes" : 3866624,
+      "footprintAfterClearBytes" : 17760784,
+      "footprintAfterFillBytes" : 6193680,
+      "footprintAfterSnapshotBytes" : 17760784,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "baseline_v1_int16_ring",
+      "peakDuringSnapshotDeltaBytes" : 15433728
+    },
+    {
+      "capacitySeconds" : 120,
+      "fillDeltaBytes" : 3866624,
+      "footprintAfterClearBytes" : 17760784,
+      "footprintAfterFillBytes" : 6193680,
+      "footprintAfterSnapshotBytes" : 17760784,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "baseline_v1_int16_ring",
+      "peakDuringSnapshotDeltaBytes" : 15433728
+    },
+    {
+      "capacitySeconds" : 30,
+      "fillDeltaBytes" : 1048576,
+      "footprintAfterClearBytes" : 5308944,
+      "footprintAfterFillBytes" : 3375632,
+      "footprintAfterSnapshotBytes" : 5308944,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "shipping",
+      "peakDuringSnapshotDeltaBytes" : 2981888
+    },
+    {
+      "capacitySeconds" : 30,
+      "fillDeltaBytes" : 1048576,
+      "footprintAfterClearBytes" : 5308944,
+      "footprintAfterFillBytes" : 3375632,
+      "footprintAfterSnapshotBytes" : 5308944,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "shipping",
+      "peakDuringSnapshotDeltaBytes" : 2981888
+    },
+    {
+      "capacitySeconds" : 30,
+      "fillDeltaBytes" : 1048576,
+      "footprintAfterClearBytes" : 5308944,
+      "footprintAfterFillBytes" : 3375632,
+      "footprintAfterSnapshotBytes" : 5308944,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "shipping",
+      "peakDuringSnapshotDeltaBytes" : 2981888
+    },
+    {
+      "capacitySeconds" : 60,
+      "fillDeltaBytes" : 2015232,
+      "footprintAfterClearBytes" : 8208912,
+      "footprintAfterFillBytes" : 4342288,
+      "footprintAfterSnapshotBytes" : 8208912,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "shipping",
+      "peakDuringSnapshotDeltaBytes" : 5881856
+    },
+    {
+      "capacitySeconds" : 60,
+      "fillDeltaBytes" : 2015232,
+      "footprintAfterClearBytes" : 8208912,
+      "footprintAfterFillBytes" : 4342288,
+      "footprintAfterSnapshotBytes" : 8208912,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "shipping",
+      "peakDuringSnapshotDeltaBytes" : 5881856
+    },
+    {
+      "capacitySeconds" : 60,
+      "fillDeltaBytes" : 2015232,
+      "footprintAfterClearBytes" : 8208912,
+      "footprintAfterFillBytes" : 4342288,
+      "footprintAfterSnapshotBytes" : 8208912,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "shipping",
+      "peakDuringSnapshotDeltaBytes" : 5881856
+    },
+    {
+      "capacitySeconds" : 120,
+      "fillDeltaBytes" : 3948544,
+      "footprintAfterClearBytes" : 13976080,
+      "footprintAfterFillBytes" : 6275600,
+      "footprintAfterSnapshotBytes" : 13976080,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "shipping",
+      "peakDuringSnapshotDeltaBytes" : 11649024
+    },
+    {
+      "capacitySeconds" : 120,
+      "fillDeltaBytes" : 3948544,
+      "footprintAfterClearBytes" : 13976080,
+      "footprintAfterFillBytes" : 6275600,
+      "footprintAfterSnapshotBytes" : 13976080,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "shipping",
+      "peakDuringSnapshotDeltaBytes" : 11649024
+    },
+    {
+      "capacitySeconds" : 120,
+      "fillDeltaBytes" : 3948544,
+      "footprintAfterClearBytes" : 13976080,
+      "footprintAfterFillBytes" : 6275600,
+      "footprintAfterSnapshotBytes" : 13976080,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "shipping",
+      "peakDuringSnapshotDeltaBytes" : 11649024
+    },
+    {
+      "capacitySeconds" : 30,
+      "fillDeltaBytes" : 1949696,
+      "footprintAfterClearBytes" : 8192552,
+      "footprintAfterFillBytes" : 4276752,
+      "footprintAfterSnapshotBytes" : 8192552,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "float32_ring",
+      "peakDuringSnapshotDeltaBytes" : 5865496
+    },
+    {
+      "capacitySeconds" : 30,
+      "fillDeltaBytes" : 1949696,
+      "footprintAfterClearBytes" : 8192552,
+      "footprintAfterFillBytes" : 4276752,
+      "footprintAfterSnapshotBytes" : 8192552,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "float32_ring",
+      "peakDuringSnapshotDeltaBytes" : 5865496
+    },
+    {
+      "capacitySeconds" : 30,
+      "fillDeltaBytes" : 1949696,
+      "footprintAfterClearBytes" : 8192552,
+      "footprintAfterFillBytes" : 4276752,
+      "footprintAfterSnapshotBytes" : 8192552,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "float32_ring",
+      "peakDuringSnapshotDeltaBytes" : 5865496
+    },
+    {
+      "capacitySeconds" : 60,
+      "fillDeltaBytes" : 3866624,
+      "footprintAfterClearBytes" : 13943312,
+      "footprintAfterFillBytes" : 6193680,
+      "footprintAfterSnapshotBytes" : 13943312,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "float32_ring",
+      "peakDuringSnapshotDeltaBytes" : 11616256
+    },
+    {
+      "capacitySeconds" : 60,
+      "fillDeltaBytes" : 3866624,
+      "footprintAfterClearBytes" : 13943312,
+      "footprintAfterFillBytes" : 6193680,
+      "footprintAfterSnapshotBytes" : 13943312,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "float32_ring",
+      "peakDuringSnapshotDeltaBytes" : 11616256
+    },
+    {
+      "capacitySeconds" : 60,
+      "fillDeltaBytes" : 3866624,
+      "footprintAfterClearBytes" : 13943312,
+      "footprintAfterFillBytes" : 6193680,
+      "footprintAfterSnapshotBytes" : 13943312,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "float32_ring",
+      "peakDuringSnapshotDeltaBytes" : 11616256
+    },
+    {
+      "capacitySeconds" : 120,
+      "fillDeltaBytes" : 7700480,
+      "footprintAfterClearBytes" : 25461264,
+      "footprintAfterFillBytes" : 10027536,
+      "footprintAfterSnapshotBytes" : 25461264,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "float32_ring",
+      "peakDuringSnapshotDeltaBytes" : 23134208
+    },
+    {
+      "capacitySeconds" : 120,
+      "fillDeltaBytes" : 7700480,
+      "footprintAfterClearBytes" : 25461264,
+      "footprintAfterFillBytes" : 10027536,
+      "footprintAfterSnapshotBytes" : 25461264,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "float32_ring",
+      "peakDuringSnapshotDeltaBytes" : 23134208
+    },
+    {
+      "capacitySeconds" : 120,
+      "fillDeltaBytes" : 7700480,
+      "footprintAfterClearBytes" : 25461264,
+      "footprintAfterFillBytes" : 10027536,
+      "footprintAfterSnapshotBytes" : 25461264,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "float32_ring",
+      "peakDuringSnapshotDeltaBytes" : 23134208
+    },
+    {
+      "capacitySeconds" : 30,
+      "fillDeltaBytes" : 4079640,
+      "footprintAfterClearBytes" : 6406696,
+      "footprintAfterFillBytes" : 6406696,
+      "footprintAfterSnapshotBytes" : 6406696,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "naive_append_trim_float",
+      "peakDuringSnapshotDeltaBytes" : 4079640
+    },
+    {
+      "capacitySeconds" : 30,
+      "fillDeltaBytes" : 4079640,
+      "footprintAfterClearBytes" : 6406696,
+      "footprintAfterFillBytes" : 6406696,
+      "footprintAfterSnapshotBytes" : 6406696,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "naive_append_trim_float",
+      "peakDuringSnapshotDeltaBytes" : 4079640
+    },
+    {
+      "capacitySeconds" : 30,
+      "fillDeltaBytes" : 4079640,
+      "footprintAfterClearBytes" : 6406696,
+      "footprintAfterFillBytes" : 6406696,
+      "footprintAfterSnapshotBytes" : 6406696,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "naive_append_trim_float",
+      "peakDuringSnapshotDeltaBytes" : 4079640
+    },
+    {
+      "capacitySeconds" : 60,
+      "fillDeltaBytes" : 8110104,
+      "footprintAfterClearBytes" : 10437160,
+      "footprintAfterFillBytes" : 10437160,
+      "footprintAfterSnapshotBytes" : 10437160,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "naive_append_trim_float",
+      "peakDuringSnapshotDeltaBytes" : 8110104
+    },
+    {
+      "capacitySeconds" : 60,
+      "fillDeltaBytes" : 8110104,
+      "footprintAfterClearBytes" : 10437160,
+      "footprintAfterFillBytes" : 10437160,
+      "footprintAfterSnapshotBytes" : 10437160,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "naive_append_trim_float",
+      "peakDuringSnapshotDeltaBytes" : 8110104
+    },
+    {
+      "capacitySeconds" : 60,
+      "fillDeltaBytes" : 8110104,
+      "footprintAfterClearBytes" : 10437160,
+      "footprintAfterFillBytes" : 10437160,
+      "footprintAfterSnapshotBytes" : 10437160,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "naive_append_trim_float",
+      "peakDuringSnapshotDeltaBytes" : 8110104
+    },
+    {
+      "capacitySeconds" : 120,
+      "fillDeltaBytes" : 16171032,
+      "footprintAfterClearBytes" : 18498088,
+      "footprintAfterFillBytes" : 18498088,
+      "footprintAfterSnapshotBytes" : 18498088,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "naive_append_trim_float",
+      "peakDuringSnapshotDeltaBytes" : 16171032
+    },
+    {
+      "capacitySeconds" : 120,
+      "fillDeltaBytes" : 16171032,
+      "footprintAfterClearBytes" : 18498088,
+      "footprintAfterFillBytes" : 18498088,
+      "footprintAfterSnapshotBytes" : 18498088,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "naive_append_trim_float",
+      "peakDuringSnapshotDeltaBytes" : 16171032
+    },
+    {
+      "capacitySeconds" : 120,
+      "fillDeltaBytes" : 16171032,
+      "footprintAfterClearBytes" : 18498088,
+      "footprintAfterFillBytes" : 18498088,
+      "footprintAfterSnapshotBytes" : 18498088,
+      "footprintBeforeBytes" : 2327056,
+      "implementation" : "naive_append_trim_float",
+      "peakDuringSnapshotDeltaBytes" : 16171032
+    }
+  ]
+}

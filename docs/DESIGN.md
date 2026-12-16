@@ -10,7 +10,7 @@ Review uses the existing FSRS scheduler. Due words come first, then new words, w
 
 ## Visual system
 
-The speech-bubble and waveform motif carries through from the existing catalog icon to native speech symbols. Keep illustrated onboarding examples visually distinct from live status. Only the real capture state should show input levels.
+The speech-bubble and waveform motif carries through from the existing catalog icon to native speech symbols. A separate [ribbon icon proposal](brand/README.md) retains the motif. It is outside the app bundle pending founder review. Keep illustrated onboarding examples visually distinct from live status. Only the real capture state should show input levels.
 
 | Element | Choice |
 | --- | --- |
