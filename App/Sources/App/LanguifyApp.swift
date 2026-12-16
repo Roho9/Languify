@@ -34,6 +34,10 @@ struct LanguifyApp: App {
                     description: Text((services.notice ?? "") + " Close and reopen the app before adding words so the journal can switch to local storage."))
             } else if let services {
                 RootView()
+                    #if DEBUG
+                    // A hosted simulator can ignore system appearance changes during an active test.
+                    .preferredColorScheme(AppConfiguration.isRunningTests && ProcessInfo.processInfo.arguments.contains("-ui-testing-dark") ? .dark : nil)
+                    #endif
                     .environment(services)
                     .modelContainer(services.modelContainer)
                     .task { await services.bootstrap() }

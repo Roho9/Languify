@@ -113,9 +113,11 @@ struct AssessmentView: View {
             VStack(alignment: .leading, spacing: 18) {
                 switch phase {
                 case .intro:
-                    Text("Quick check").font(.largeTitle.bold())
-                    Text("Listen and choose meanings, then try saying five everyday words. You can compare what your iPhone heard with an example. Only the listening quiz is scored.")
-                    if !services.delivery.hasVoice(for: language) {
+                    Text("Try five everyday words").font(.largeTitle.bold())
+                    if services.delivery.hasVoice(for: language) {
+                        Text("Listen and choose meanings, then practise saying the words. Only the listening quiz is scored.")
+                    } else {
+                        Text("Try saying each word from memory, then reveal an example. This speaking practice is unscored.")
                         Label("This iPhone has no \(language.displayName) voice, so the listening part is skipped.", systemImage: "info.circle")
                             .font(.footnote).foregroundStyle(.secondary)
                     }

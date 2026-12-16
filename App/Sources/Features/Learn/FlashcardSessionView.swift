@@ -63,13 +63,8 @@ struct FlashcardSessionView: View {
                 Text(display == .englishFirst ? "How would you say this?" : "What does this mean?")
                     .font(.headline).foregroundStyle(.secondary)
                 VStack(spacing: 16) {
-                    Text(front(entry, display))
-                        .font(.largeTitle.weight(.semibold))
-                        .multilineTextAlignment(.center)
-                        .accessibilityAddTraits(.isHeader)
                     if revealed {
-                        Divider()
-                        PhraseView(nativeScript: entry.nativeScript, transliteration: entry.transliteration, english: entry.englishMeaning) {
+                        PhraseView(nativeScript: entry.nativeScript, transliteration: entry.transliteration, english: entry.englishMeaning, size: .large) {
                             services.delivery.pronounce(entry.speakableText, language: entry.language)
                         }
                         if let sentence = entry.contextSentence {
@@ -86,6 +81,11 @@ struct FlashcardSessionView: View {
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.large)
+                    } else {
+                        Text(front(entry, display))
+                            .font(.largeTitle.weight(.semibold))
+                            .multilineTextAlignment(.center)
+                            .accessibilityAddTraits(.isHeader)
                     }
                 }
                 .padding(DesignTokens.pageInset)

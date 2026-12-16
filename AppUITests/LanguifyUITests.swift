@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// End-to-end UI journeys that don't need a microphone or the AI backend.
@@ -25,16 +26,15 @@ final class LanguifyUITests: XCTestCase {
     }
 
     func testDarkAppearance() {
-        let device = XCUIDevice.shared
-        let previous = device.appearance
-        defer { device.appearance = previous }
-        device.appearance = .dark
+        app.terminate()
+        app.launchArguments.append("-ui-testing-dark")
+        app.launch()
         tapContinue()
         tapVisible("language.ml")
-        snapshot("60-language-dark")
+        snapshot("60-language-dark", expectDark: true)
         tapVisible("onboarding.example")
         tapVisible("reply.explain")
-        snapshot("61-family-dark")
+        snapshot("61-family-dark", expectDark: true)
     }
 
     /// Journey A: first-time setup without an account.
@@ -46,6 +46,7 @@ final class LanguifyUITests: XCTestCase {
         tapContinue() // abilities
         snapshot("03-abilities")
         tapContinue() // goals
+        snapshot("03b-goals")
         tapContinue() // display
         snapshot("04-display")
         tapContinue() // responses
@@ -125,7 +126,12 @@ final class LanguifyUITests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 5))
         snapshot("34-home-review")
         app.tabBars.buttons["Vocabulary"].tap()
-        XCTAssertTrue(app.staticTexts["venum"].waitForExistence(timeout: 3))
+        let saved = app.staticTexts["venum"]
+        XCTAssertTrue(saved.waitForExistence(timeout: 3))
+        saved.tap()
+        XCTAssertTrue(app.staticTexts["Meaning: want or need"].waitForExistence(timeout: 3))
+        snapshot("35-saved-tamil-context")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
         app.buttons["Practice"].tap()
         tapVisible("flashcard.reveal")
         tapVisible("grade.Good")
@@ -253,12 +259,25 @@ final class LanguifyUITests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 5))
     }
 
-    private func snapshot(_ name: String) {
+    private func snapshot(_ name: String, expectDark: Bool = false) {
         let shot = XCUIScreen.main.screenshot()
         let attachment = XCTAttachment(screenshot: shot)
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+        if expectDark {
+            // Check actual pixels. A requested appearance alone is insufficient evidence.
+            guard let image = shot.image.cgImage,
+                  let context = CGContext(data: nil, width: 24, height: 48, bitsPerComponent: 8,
+                                          bytesPerRow: 24, space: CGColorSpaceCreateDeviceGray(),
+                                          bitmapInfo: CGImageAlphaInfo.none.rawValue),
+                  let data = context.data else {
+                return XCTFail("Could not read the screenshot")
+            }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: 24, height: 48))
+            let pixels = UnsafeBufferPointer(start: data.assumingMemoryBound(to: UInt8.self), count: 24 * 48)
+            XCTAssertGreaterThan(pixels.filter { $0 < 128 }.count, pixels.count / 2, "Expected a predominantly dark screen")
+        }
         if let dir = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] {
             try? shot.pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
         }

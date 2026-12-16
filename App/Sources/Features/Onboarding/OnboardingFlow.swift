@@ -400,7 +400,7 @@ private struct SetupStep: View {
             Text("You can return to Speech models in Profile at any time.")
                 .font(.footnote).foregroundStyle(.secondary)
         }
-        .task { if !AppConfiguration.isRunningTests { await services.speechModels.refresh(for: language) } }
+        .task(id: language) { await services.speechModels.refresh(for: language) }
         .onChange(of: scenePhase) {
             if scenePhase == .active { micStatus = AVAudioApplication.shared.recordPermission }
         }
@@ -429,7 +429,9 @@ struct ModelStatusRow: View {
                 Text("Not supported on this device").foregroundStyle(.secondary)
             case .failed:
                 Button("Retry") { Task { await services.speechModels.install(localeIdentifier: localeIdentifier) } }
-            case .notInstalled, .unknown:
+            case .unknown:
+                Text("Checking availability…").foregroundStyle(.secondary)
+            case .notInstalled:
                 Button("Download") { Task { await services.speechModels.install(localeIdentifier: localeIdentifier) } }
                     .buttonStyle(.bordered)
             }
