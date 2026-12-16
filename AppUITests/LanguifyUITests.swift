@@ -275,8 +275,10 @@ final class LanguifyUITests: XCTestCase {
                 return XCTFail("Could not read the screenshot")
             }
             context.draw(image, in: CGRect(x: 0, y: 0, width: 24, height: 48))
-            let pixels = UnsafeBufferPointer(start: data.assumingMemoryBound(to: UInt8.self), count: 24 * 48)
-            XCTAssertGreaterThan(pixels.filter { $0 < 128 }.count, pixels.count / 2, "Expected a predominantly dark screen")
+            withExtendedLifetime(context) {
+                let pixels = UnsafeBufferPointer(start: data.assumingMemoryBound(to: UInt8.self), count: 24 * 48)
+                XCTAssertGreaterThan(pixels.filter { $0 < 128 }.count, pixels.count / 2, "Expected a predominantly dark screen")
+            }
         }
         if let dir = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] {
             try? shot.pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))

@@ -86,6 +86,7 @@ final class AppServices {
             }
             if old.language != new.language || (old.cloudProcessingConsent && !new.cloudProcessingConsent) {
                 audioSession?.practiceRecorder?.cancel()
+                delivery?.stop()
                 listening?.discardSession()
                 suggestions?.dismissAll()
                 rewind?.clearSessionHistory()
