@@ -1,0 +1,9 @@
+# Icon proposal · 15 December 2026
+
+![Proposed speech ribbon icon](Languify-icon.png)
+
+The fold represents the transition from listening to replying. The three central bars echo the waveform in the existing app. This is a proposed replacement. The tested build retains its existing catalog icon. Review the mark in context, confirm usage rights, check for confusingly similar trademarks, and review in light, dark and tinted appearance before adoption. No rights clearance has been obtained.
+
+Created with the built-in image generation tool, using text alone. The source was exported to a 1024 × 1024 PNG. The generation prompt follows.
+
+> An original iOS app icon for Languify, a language-learning companion that turns listening into speaking. Deliver one completely opaque full-bleed square 1024 x 1024 artwork. The graphic is a single, sculpted, gently folded ribbon of warm porcelain white and pale luminous lagoon mint. It curls in a graceful open loop to form the silhouette of a speech bubble with the folded short tail pointing down-left and the rounded leading edge turning back to reply. A simple three-bar equalizer in the deep blue negative space at the loop's center, three bold vertical white strokes, round ends, tallest in the middle. Confident minimal shapes, strong graphic contrast, exquisitely smooth contours, softly dimensional cut-paper highlights, subtle ambient occlusion only beneath the fold, no harsh outline. Deep rich ink blue background shading to saturated teal blue in the lower right, serene and uninterrupted right to every edge. Symbol optically centered, fills 67 percent of the width, generous space around all four sides. Must read crisply at home screen size. No text or lettering, no device, no tile, no mockup, no rounded app-icon container, no border, no color outside of the square, no texture, no extra elements.
