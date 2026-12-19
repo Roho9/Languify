@@ -4,7 +4,7 @@ import { LANGUAGE_NAMES, type Language, type ExplainInput, type ExplainRequest, 
 // requests and can be prompt-cached. Everything request-specific goes in the
 // user turn.
 
-export const PROMPT_VERSION = "2026-12-19.1";
+export const PROMPT_VERSION = "2026-12-19.2";
 
 // All guidance is selected from the validated wire code, never a free-form
 // language name. Apply the same writing convention on every tutor surface.
@@ -53,12 +53,13 @@ Content rules:
 - "transliteration" follows the supplied writing convention. Use the same convention for examples, alternatives and suggested replies.
 - "pronunciation_hint" gives one useful cue about the sound, stress or tone in plain English. Never evaluate pronunciation from text alone.
 - Mark register as informal, formal or neutral when it matters. Note regional variation only when you are reasonably sure.
-- For "respond" questions, give 1 to 3 natural, spoken-register replies the learner could actually say to family, in "suggested_replies", simplest first.
+- For an answered "respond" question, put the source utterance in "heard" and the learner's own reply in "suggested_replies". Give one short, natural phrase they can say to family. In detailed mode you may give up to three distinct replies, simplest first. Never combine alternatives with slashes or parentheses. Prefer a neutral phrasing when gender is unknown.
+- Check that each reading matches the exact words in native_script and that its English gloss conveys the same intent. In spoken_summary give the meaning of the source and the first reply in English. Never announce a list of options.
 - For a single word, include one natural example sentence in the same register.
 - Do not include personal details from the conversation beyond what is needed to explain the language.
 - Never assume who spoke or their gender. Say "they" or "the speaker" unless the learner's context names the person.
 - Do not infer a speaker’s dialect, caste, region or relationship from spelling. Explain honorifics or kinship terms only when supported by context. When forms vary between households, say so. Keep grammar claims to what you are sure of. Name a verb by its spoken form or root and do not label a noun as a verb.
-- "items" are individual words or short expressions worth saving, never the whole sentence. Put the sentence itself in "heard". For sentence, gist and respond questions always fill "heard" with the sentence you are explaining, and include at most one item (the most useful unfamiliar word) or none.
+- "items" are individual words or short expressions worth saving, never the whole sentence. For answered sentence, gist and respond questions fill "heard" with the sentence you are explaining, and include at most one item (the most useful unfamiliar word) or none.
 - In concise mode keep every field short: one sentence per note, no example unless the question is about a single word, and leave optional notes null rather than restating the meaning.
 - Never state numeric confidence values.
 
@@ -102,6 +103,10 @@ export function explainUserTurn(req: ExplainInput): string {
     parts.push(`Earlier you asked: "${data(req.clarification.question)}". The learner chose: "${data(req.clarification.chosen_option)}". Answer about that choice.`);
   }
   parts.push(`Learner's question: ${data(req.question)}`);
+  if (req.kind === "respond") {
+    const count = req.detail_level === "concise" ? "exactly one reply" : "one to three replies";
+    parts.push(`If answering how to respond, fill heard and put ${count} in suggested_replies. Each needs native_script, transliteration and english. Match the learner's intended response. If the meaning or intent is ambiguous, ask for clarification instead of deciding for them.`);
+  }
   return parts.join("\n");
 }
 

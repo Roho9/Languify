@@ -117,8 +117,11 @@ export function checkExplanation(e: Explanation): string | null {
     if (!e.clarification?.question.trim() || choices.size < 2) return "clarification without two distinct options";
   } else if (e.clarification) return "unexpected clarification";
   if (e.status === "uncertain" && !e.uncertainty_note?.trim()) return "uncertain without an explanation";
-  if (e.status === "no_relevant_speech" && (e.items.length || e.heard || e.suggested_replies.length || e.grammar_note)) {
+  if (e.status === "no_relevant_speech" && (e.items.length || e.heard || e.suggested_replies.length || e.grammar_note || e.alternatives.length)) {
     return "translation provided for absent speech";
+  }
+  if (e.status === "answered" && e.kind === "respond" && !e.suggested_replies.length) {
+    return "reply request answered without a suggested reply";
   }
   if (e.status === "answered" && e.items.length === 0 && !e.heard && e.suggested_replies.length === 0 && !e.grammar_note) {
     return "answered without content";
