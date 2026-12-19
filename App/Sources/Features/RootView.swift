@@ -5,10 +5,17 @@ struct RootView: View {
     @Environment(AppServices.self) private var services
 
     var body: some View {
-        if services.preferences.preferences.hasCompletedOnboarding {
-            MainTabView()
-        } else {
-            OnboardingFlow()
+        @Bindable var delivery = services.delivery
+        Group {
+            if services.preferences.preferences.hasCompletedOnboarding {
+                MainTabView()
+            } else {
+                OnboardingFlow()
+            }
+        }
+        .alert(item: $delivery.missingVoice) { language in
+            Alert(title: Text("\(language.displayName) voice unavailable"),
+                  message: Text("This iPhone has no matching voice for playback. You can keep practising with the written example."))
         }
     }
 }
@@ -20,13 +27,13 @@ struct MainTabView: View {
         @Bindable var services = services
         TabView(selection: $services.selectedTab) {
             Tab("Home", systemImage: "house", value: AppTab.home) {
-                HomeView()
+                HomeView().id(services.preferences.language)
             }
             Tab("Rewind", systemImage: "waveform.badge.magnifyingglass", value: AppTab.rewind) {
                 LiveRewindView()
             }
             Tab("Vocabulary", systemImage: "character.book.closed", value: AppTab.vocabulary) {
-                VocabularyListView()
+                VocabularyListView().id(services.preferences.language)
             }
             Tab("Learn", systemImage: "graduationcap", value: AppTab.learn) {
                 // Close the previous language’s question set, practice target and in-flight lesson.

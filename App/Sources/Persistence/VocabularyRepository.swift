@@ -100,13 +100,15 @@ final class VocabularyRepository {
     @discardableResult
     func writeManual(_ existing: VocabularyEntry?, language: HeritageLanguage, nativeScript: String,
                      transliteration: String, englishMeaning: String, topics: String) -> Bool {
-        let native = nativeScript.trimmingCharacters(in: .whitespacesAndNewlines)
-        let roman = transliteration.trimmingCharacters(in: .whitespacesAndNewlines)
+        let original = nativeScript.trimmingCharacters(in: .whitespacesAndNewlines)
+        let reading = transliteration.trimmingCharacters(in: .whitespacesAndNewlines)
         let meaning = englishMeaning.trimmingCharacters(in: .whitespacesAndNewlines)
         let language = existing?.language ?? language
+        let roman = language.configuration.isLatinScript && reading.isEmpty ? original : reading
+        let native = language.configuration.isLatinScript ? roman : original
         let key = VocabularyKey.make(language: language, nativeScript: native, transliteration: roman)
         guard !roman.isEmpty, !meaning.isEmpty, !key.hasSuffix(":") else {
-            lastError = "Enter a word, its transliteration and a meaning."
+            lastError = language.configuration.isLatinScript ? "Enter a word and its meaning." : "Enter a reading and a meaning."
             return false
         }
         lastError = nil

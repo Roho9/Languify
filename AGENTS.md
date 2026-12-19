@@ -5,7 +5,7 @@ Read [status](docs/STATUS.md), [backlog](docs/MASTER_PLAN.md), [decisions](docs/
 ## Invariants
 
 - Ask for everyone’s agreement at every start. A shortcut may open Rewind. It cannot start a microphone session. Stop, cancellation and deletion take precedence over deferred work. A larger window or expanded automatic use needs a fresh agreement.
-- Keep samples in bounded memory, with local SpeechAnalyzer transcription. Never add uploads, transcripts to logs, secret values to the client, or test fixtures from private conversations. Test both Tamil and Malayalam. Distinguish synthetic inputs, human review and device measurements.
+- Keep samples in bounded memory, with local SpeechAnalyzer transcription. Never add uploads, transcripts to logs, secret values to the client, or test fixtures from private conversations. Test [all seven languages](docs/MULTILINGUAL.md), including Arabic layout, Mandarin readings and Latin spelling. Verify profiles and deletion across switches. Distinguish synthetic inputs, human review and device measurements.
 - Keep third-party AI off by default. Disclose the actual processor and retention. Gate each request, including retries, suggestions, lessons and tutor turns. Invalidate outstanding work on revocation. Do not save uncertain answers automatically. Never classify recognition confidence as pronunciation accuracy.
 - Update Swift wire types and Zod schemas together. Protect quotas and authentication server-side. Keep collecting and storing the least data possible. No automatic account, billing or cloud enrollment.
 - Edit project.yml and Config, regenerate with XcodeGen and commit generated source plists where changed. Keep Local.xcconfig, Distribution.xcconfig, databases, developer certificates and .env out of Git. Never sign, upload, deploy, incur fees, change pricing or accept agreements without specific approval.
@@ -17,6 +17,7 @@ Use Xcode 26 with an installed iOS 26 runtime, XcodeGen, Node 22.17.1 or later 2
 ```sh
 swift test --package-path Packages/LanguifyKit
 swift test --package-path Benchmarks
+python3 -I -B Benchmarks/Tests/test_asr.py
 (cd backend && npm ci && npm run typecheck && npm run typecheck:bench && npm run build && npm test && node --import tsx bench/replay-contracts.ts)
 python3 -I Benchmarks/scripts/privacy_checks.py --source-only
 scripts/test-ios.sh

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { smokeError } from "../bench/multilingual-error.js";
 import { OllamaLanguageAI } from "../src/ai/ollama.js";
 import { AIProviderError } from "../src/ai/provider.js";
 import type { ExplainRequest } from "../src/schemas.js";
@@ -72,6 +73,22 @@ describe("OllamaLanguageAI", () => {
   it("rejects JSON that does not match the schema", async () => {
     const { impl } = fakeFetch(() => reply({ status: "answered", spoken_summary: "hi" }));
     await expect(new OllamaLanguageAI(options, impl).explain(request)).rejects.toMatchObject({ kind: "invalid_output" });
+  });
+
+  it("distinguishes invalid synthetic answers without logging raw error messages", async () => {
+    const diagnose = (response: Response) => {
+      const { impl } = fakeFetch(() => response);
+      return new OllamaLanguageAI(options, impl).explain(request).catch(smokeError);
+    };
+    expect(await diagnose(Response.json({ done_reason: "length" }))).toBe("invalid_output/token_cap");
+    expect(await diagnose(reply("bad JSON"))).toBe("invalid_output/json");
+    expect(await diagnose(reply({}))).toBe("invalid_output/schema");
+    expect(await diagnose(reply({ ...answer, kind: "respond" }))).toBe("invalid_output/answer_constraints");
+    expect(await diagnose(reply({ ...answer, heard: { ...answer.heard, native_script: "الشاي" } }))).toBe("invalid_output/native_script");
+    expect(await diagnose(reply({ ...answer, heard: { ...answer.heard, transliteration: "الشاي" } }))).toBe("invalid_output/transliteration");
+    expect(smokeError(new AIProviderError("user content", "invalid_output"))).toBe("invalid_output");
+    expect(smokeError(new AIProviderError("user content", "timeout"))).toBe("timeout");
+    expect(smokeError(new Error("user content"))).toBe("unknown");
   });
 
   it("applies the same semantic checks as Claude", async () => {

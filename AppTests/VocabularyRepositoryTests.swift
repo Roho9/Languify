@@ -46,6 +46,29 @@ struct VocabularyRepositoryTests {
         #expect(entry.tags == ["Family", "Home"])
     }
 
+    @Test func separateJournalAndReviewQueuesForEveryLanguage() throws {
+        let r = repo
+        for language in HeritageLanguage.allCases {
+            let phrase = try #require(ReplyPractice.examples(in: language).first?.focus)
+            let reading = language.configuration.isLatinScript ? "" : phrase.transliteration
+            #expect(r.writeManual(nil, language: language, nativeScript: phrase.nativeScript,
+                                 transliteration: reading, englishMeaning: phrase.english, topics: "Family"))
+            #expect(r.recentTransliterations(language: language) == [phrase.transliteration])
+        }
+        #expect(r.entries().count == 7)
+        for language in HeritageLanguage.allCases {
+            let entry = try #require(r.entries(language: language).first)
+            #expect(entry.language == language)
+            #expect(r.dueCount(language: language) == 1)
+            r.review(entry, grade: .good)
+            #expect(r.dueCount(language: language) == 0)
+        }
+        #expect(r.deleteLearningHistory())
+        for language in HeritageLanguage.allCases {
+            #expect(r.dueCount(language: language) == 1)
+        }
+    }
+
     @Test func noUnverifiedTranscriptFragmentInJournal() {
         let words = repo.save([item], language: .malayalam, heard: nil, fallbackContext: "Unrelated private details", source: .liveRewind)
         #expect(words.first?.contextSentence == nil)

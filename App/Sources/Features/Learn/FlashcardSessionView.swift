@@ -68,10 +68,7 @@ struct FlashcardSessionView: View {
                             services.delivery.pronounce(entry.speakableText, language: entry.language)
                         }
                         if let sentence = entry.contextSentence {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(sentence).font(.subheadline)
-                                if let translation = entry.contextTranslation { Text(translation).font(.subheadline).foregroundStyle(.secondary) }
-                            }
+                            PhraseView(nativeScript: entry.contextSentenceNative ?? "", transliteration: sentence, english: entry.contextTranslation ?? "", size: .compact)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         NavigationLink {

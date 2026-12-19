@@ -3,8 +3,8 @@ import LanguifyKit
 import Observation
 import Speech
 
-/// Tracks and installs the on-device speech models Languify needs: the
-/// heritage language plus Indian English for code-switched speech.
+/// Only the selected language is required. A companion English model helps
+/// with speech that switches between languages.
 @Observable
 final class SpeechModelManager {
     enum ModelState: Equatable {
@@ -20,12 +20,48 @@ final class SpeechModelManager {
 
     private(set) var states: [String: ModelState] = [:]
 
+    private var reservations: [Locale] = []
+    private var installing: Set<String> = []
+    private var releasing: Set<Locale> = []
+    private var reservationRevision = 0
+    private var refreshRevision: [String: Int] = [:]
+
+    func releasableLocales(keeping language: HeritageLanguage) -> [Locale] {
+        language.configuration.releasableSpeechLocales(reservations, installing: installing)
+            .filter { !releasing.contains($0) }
+    }
+
+    /// Called only from an explicit user action in Speech models.
+    func release(_ locale: Locale, keeping language: HeritageLanguage) async {
+        guard releasableLocales(keeping: language).contains(locale) else { return }
+        releasing.insert(locale)
+        defer { releasing.remove(locale) }
+        if await AssetInventory.release(reservedLocale: locale) {
+            let stale = states.keys.filter {
+                Locale(identifier: $0).language.languageCode == locale.language.languageCode
+            }
+            for id in stale {
+                refreshRevision[id, default: 0] += 1
+                states[id] = nil
+            }
+        }
+        await refreshReservations()
+    }
+
+    private func refreshReservations() async {
+        reservationRevision += 1
+        let revision = reservationRevision
+        let current = await AssetInventory.reservedLocales
+        guard revision == reservationRevision else { return }
+        reservations = current
+    }
+
     func state(for localeIdentifier: String) -> ModelState {
         states[localeIdentifier] ?? .unknown
     }
 
     func requiredLocales(for language: HeritageLanguage) -> [String] {
-        [language.configuration.speechLocaleIdentifier, LanguageConfiguration.companionEnglishLocaleIdentifier]
+        [language.configuration.speechLocaleIdentifier, language.configuration.englishLocaleIdentifier]
     }
 
     func isReady(for language: HeritageLanguage) -> Bool {
@@ -34,8 +70,13 @@ final class SpeechModelManager {
 
     func refresh(for language: HeritageLanguage) async {
         for id in requiredLocales(for: language) {
-            states[id] = await Self.currentState(id)
+            guard !installing.contains(id) else { continue }
+            refreshRevision[id, default: 0] += 1
+            let revision = refreshRevision[id]
+            let status = await Self.currentState(id)
+            if revision == refreshRevision[id] { states[id] = status }
         }
+        await refreshReservations()
     }
 
     /// Downloads any missing models for `language`, reporting progress.
@@ -46,6 +87,9 @@ final class SpeechModelManager {
     }
 
     func install(localeIdentifier id: String) async {
+        guard installing.insert(id).inserted else { return }
+        defer { installing.remove(id) }
+        refreshRevision[id, default: 0] += 1
         guard SpeechTranscriber.isAvailable, let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: id)) else {
             states[id] = .unsupported
             return
@@ -53,6 +97,7 @@ final class SpeechModelManager {
         let module = SpeechTranscriber(locale: locale, preset: .transcription)
         do {
             _ = try await AssetInventory.reserve(locale: locale)
+            await refreshReservations()
             guard let request = try await AssetInventory.assetInstallationRequest(supporting: [module]) else {
                 states[id] = await Self.currentState(id)
                 return
@@ -72,7 +117,11 @@ final class SpeechModelManager {
             poll.cancel()
             states[id] = await Self.currentState(id)
         } catch {
-            states[id] = .failed(error.localizedDescription)
+            await refreshReservations()
+            let full = reservations.count >= AssetInventory.maximumReservedLocales
+            states[id] = .failed(full && !reservations.contains(locale)
+                ? "Model limit reached. In Profile, open Speech models to release a language you no longer need."
+                : "Couldn’t download this model. Check your connection and available storage.")
             Log.speech.error("Model install failed for \(id, privacy: .public)")
         }
     }

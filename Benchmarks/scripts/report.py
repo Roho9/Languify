@@ -13,6 +13,7 @@ from collections import defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
+from asr_common import FIXTURES, LEGACY, is_tamil_baseline
 from stats import mean, percentile  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -186,12 +187,15 @@ if buffer_runs:
 # ASR
 asr_agg = sorted(AGG.glob("asr_asr-*.json"))
 asr_main = None
+other_asr = {}
 for p in asr_agg:
     d = json.loads(p.read_text())
     notes = " ".join(d["metadata"]["notes"])
     # The primary run reads files directly (runs before the input note existed did too).
-    if d["overall"]["n_clips"] >= 500 and "input: buffer" not in notes and "vad: true" not in notes:
+    if is_tamil_baseline(d) and d["mode"] == "parallel" and not d["overall"]["errors"] and "input: buffer" not in notes and "vad: true" not in notes:
         asr_main = d
+    elif d.get("language") in FIXTURES and d.get("dataset") not in LEGACY:
+        other_asr[d["dataset"]] = d
 if asr_main:
     conds = asr_main["conditions"]
     order_noise = ["clean/normal", "pink_noise/+20dB", "pink_noise/+10dB", "pink_noise/+0dB", "pink_noise/-5dB"]
@@ -217,6 +221,8 @@ if asr_main:
     vad = [json.loads(p.read_text()) for p in par if "vad" in p.name]
     vad_rows = []
     for v in vad:
+        if v["dataset"] not in LEGACY:
+            continue
         for c in v["by_condition"]:
             if c["condition"] in ("window_60s", "window_120s", "overlapping_speaker", "ALL"):
                 vad_rows.append([v["label"].replace("vad_", ""), c["condition"], c["n"], f"{c['latency_p50_ms'][0]:.0f} -> {c['latency_p50_ms'][1]:.0f}", f"{c['latency_relative_change'] * 100:+.1f}% [{c['latency_diff_ci95'][0]:+.0f}, {c['latency_diff_ci95'][1]:+.0f} ms]", f"{c['target_hit'][0] * 100:.1f} -> {c['target_hit'][1] * 100:.1f}%", f"{c['audio_kept_fraction'] * 100:.0f}%"])
@@ -229,10 +235,22 @@ if asr_main:
         + ("<h3>Recognition time vs rewind window length</h3>" + table(["Window", "n", "P50 ms", "P95 ms"], wrows) + wchart if wrows else "")
         + ("<h3>Experiment D: silence trimming before recognition (rejected)</h3>" + table(["Run", "Condition", "n", "P50 ms", "Mean change [95% CI]", "Target hit", "Audio kept"], vad_rows) if vad_rows else "")
     )
-    section("Tamil speech recognition", f"{MAC} {SYN} {MIX} single synthetic speaker; Malayalam {NM}", body)
+    section("Tamil speech recognition", f"{MAC} {SYN} {MIX} single synthetic speaker", body)
     summary["sections"]["asr"] = dict(conditions=conds, english=en, calibration=cal)
 else:
     section("Tamil speech recognition", NM, "<p>Not measured</p>")
+
+if other_asr:
+    rows = []
+    for dataset, run in sorted(other_asr.items()):
+        overall = run["overall"]
+        rows.append([dataset, " + ".join(run["locales"]), run["source_label"], overall["n_clips"], overall["errors"],
+                     f"{overall['cer_mean']:.3f}", f"{overall['target_hit_rate']:.1%}"])
+    section("Additional speech checks", MAC,
+            "<p>Latest scored run per dataset. Synthetic checks cannot establish real-speaker accuracy. "
+            "Scoring methods vary by language.</p>" +
+            table(["Dataset", "Locales", "Source", "Clips", "Errors", "CER", "Target hit"], rows))
+    summary["sections"]["additional_asr"] = {key: value["overall"] for key, value in other_asr.items()}
 
 # Context and prompt
 # Full-suite runs only (the retrieval-off arm covers a subset).
@@ -318,7 +336,7 @@ if priv:
 nm_rows = [
     ["iPhone memory, CPU, energy, thermal", "Needs a physical iPhone", "docs/benchmarks/DeviceTestProtocol.md"],
     ["Siri and AirPods end-to-end latency", "Needs a physical iPhone and AirPods", "docs/TESTING_CHECKLIST.md section B/C"],
-    ["Malayalam recognition accuracy", "No Malayalam voice or consented recordings", "Run make_asr_dataset with recordings"],
+    ["Comparable recognition accuracy across seven languages", "Only Tamil has a full pilot baseline", "See Benchmarks/README.md"],
     ["Real speakers, accents, distance, AirPods mic", "Needs consented human recordings", "Same pipeline, new manifest"],
     ["Explanation quality (human)", "Needs bilingual reviewers", "docs/benchmarks/TranslationReviewRubric.md"],
     ["Claude latency and quality", "No Anthropic API key available", "AI_PROVIDER=claude, rerun context-eval"],

@@ -13,7 +13,7 @@ struct VocabularyDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Card {
-                    PhraseView(nativeScript: entry.nativeScript, transliteration: entry.transliteration, english: entry.englishMeaning, size: .large) {
+                    PhraseView(nativeScript: entry.nativeScript, transliteration: entry.transliteration, english: entry.englishMeaning, size: .large, language: language) {
                         services.delivery.pronounce(entry.speakableText, language: language)
                     }
                     HStack {
@@ -39,7 +39,7 @@ struct VocabularyDetailView: View {
                 if let sentence = entry.contextSentence {
                     Card {
                         SectionHeader(title: "Where you heard it", subtitle: entry.encounteredAt.formatted(date: .abbreviated, time: .shortened))
-                        PhraseView(nativeScript: entry.contextSentenceNative ?? "", transliteration: sentence, english: entry.contextTranslation ?? "", size: .compact) {
+                        PhraseView(nativeScript: entry.contextSentenceNative ?? "", transliteration: sentence, english: entry.contextTranslation ?? "", size: .compact, language: language) {
                             services.delivery.pronounce(entry.contextSentenceNative ?? sentence, language: language)
                         }
                         if entry.encounterCount > 1 {
@@ -51,7 +51,7 @@ struct VocabularyDetailView: View {
                 if let example = entry.exampleTransliteration {
                     Card {
                         SectionHeader(title: "Example")
-                        PhraseView(nativeScript: entry.exampleNative ?? "", transliteration: example, english: entry.exampleEnglish ?? "", size: .compact) {
+                        PhraseView(nativeScript: entry.exampleNative ?? "", transliteration: example, english: entry.exampleEnglish ?? "", size: .compact, language: language) {
                             services.delivery.pronounce(entry.exampleNative ?? example, language: language)
                         }
                     }
@@ -79,10 +79,14 @@ struct VocabularyDetailView: View {
                     if let due = entry.dueAt { LabeledContent("Next review", value: due.relativeDescription) }
                     LabeledContent("Source", value: entry.source.label)
                     Toggle("Mark as mastered", isOn: Binding(get: { entry.manuallyMastered }, set: { services.repository.setMastered(entry, $0) }))
-                    NavigationLink {
-                        PronunciationPracticeView(target: PracticeTarget(entry: entry))
-                    } label: {
-                        Label("Practise saying it", systemImage: "mic")
+                    if language == services.preferences.language {
+                        NavigationLink {
+                            PronunciationPracticeView(target: PracticeTarget(entry: entry))
+                        } label: {
+                            Label("Practise saying it", systemImage: "mic")
+                        }
+                    } else {
+                        Text("Switch to \(language.displayName) in Profile to practise this word with its speech model.")
                     }
                 }
                 .font(.subheadline)
@@ -129,10 +133,16 @@ struct EditVocabularyView: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Transliteration (e.g. madi)", text: $transliteration)
+                    let lang = entry?.language ?? services.preferences.language
+                    LabeledContent("Language", value: lang.displayName)
+                    TextField(lang.configuration.isLatinScript ? "Word or phrase" : lang.readingLabel, text: $transliteration)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    TextField((entry?.language ?? services.preferences.language).configuration.scriptName + " (optional)", text: $nativeScript)
+                        .accessibilityIdentifier("vocabulary.reading")
+                    if !lang.configuration.isLatinScript {
+                        TextField(lang.configuration.scriptName + " (optional)", text: $nativeScript)
+                            .multilineTextAlignment(lang.configuration.isRightToLeft ? .trailing : .leading)
+                    }
                     TextField("English meaning", text: $meaning)
                     TextField("Topics, separated by commas", text: $topics)
                     if let saveError { Text(saveError).foregroundStyle(.red) }

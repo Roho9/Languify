@@ -1,4 +1,4 @@
-# Architecture decisions · 2026-12-15
+# Architecture decisions · updated 2026-12-19
 
 | Decision | Reason and consequence |
 |---|---|
@@ -10,3 +10,6 @@
 | ADR-06 · Enforce uncertainty at both ends | Synthetic bilingual runs exposed disagreement between model fields. Reject wrong scripts, ask on ambiguity, withhold narrowly identified contradictions, and derive single-word speech from the card gloss. Human review remains essential. |
 | ADR-07 · Single private API with transactional SQLite | Reserve before inference, settle against admission day and revoke sessions on deletion. One process keeps operational cost small. A trusted install verifier is mandatory for hosted use. Multi-instance service needs shared quotas, admission and rate limits. |
 | ADR-08 · Guest distribution by default | A no-charge learning core preserves utility during outages. Online usage has real cost. Consider a paid tier only after validation of cost, ownership binding, Apple account revocation, StoreKit behavior and explicit founder decisions. |
+| ADR-09 · Separate learning progress by language | People can understand, speak and read different languages at very different levels. Keep the old active keys, cache inactive profiles locally and combine them on export. Share usage limits and consent across languages. End listening on a switch. |
+| ADR-10 · Model language and script separately | Explicit language codes select the variety, reading, script checks, primary and optional English speech locales. Offer an offline exercise even when SpeechAnalyzer or a matching voice is unavailable. [Research and limits](MULTILINGUAL.md) guide review. |
+| ADR-11 · Speak one reply after the explanation | Limit automatic target-language speech to an explicit in-app reply request with a validated answer. Clear deferred speech on cancellation and recheck the route and consent after the summary. Test headphone loss at this transition. |

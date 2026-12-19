@@ -1,0 +1,58 @@
+{
+  "ta": {
+    "locales": ["ta-IN", "en-IN"],
+    "samples": [
+      {"text": "எனக்கு கொஞ்சம் தண்ணீர் வேண்டும்.", "target": "தண்ணீர்"},
+      {"text": "நாளைக்கு வீட்டுக்கு வருவீங்களா?", "target": "வீட்டுக்கு"},
+      {"text": "இன்னைக்கு meeting எத்தனை மணிக்கு?", "target": "எத்தனை", "english_words": ["meeting"]}
+    ]
+  },
+  "ml": {
+    "locales": ["ml-IN", "en-IN"],
+    "samples": [
+      {"text": "എനിക്ക് കുറച്ച് വെള്ളം വേണം.", "target": "വെള്ളം"},
+      {"text": "നാളെ വീട്ടിൽ വരുമോ?", "target": "വീട്ടിൽ"},
+      {"text": "ഇന്ന് meeting എത്ര മണിക്കാണ്?", "target": "എത്ര", "english_words": ["meeting"]}
+    ]
+  },
+  "zh": {
+    "locales": ["zh-CN", "en-US"],
+    "samples": [
+      {"text": "我想喝点水。", "target": "喝"},
+      {"text": "你明天会回家吗？", "target": "明天"},
+      {"text": "今天的 meeting 几点开始？", "target": "开始", "english_words": ["meeting"]}
+    ]
+  },
+  "hi": {
+    "locales": ["hi-IN", "en-IN"],
+    "samples": [
+      {"text": "मुझे थोड़ा पानी चाहिए।", "target": "पानी"},
+      {"text": "क्या आप कल घर आएँगे?", "target": "घर"},
+      {"text": "आज meeting कितने बजे है?", "target": "कितने", "english_words": ["meeting"]}
+    ]
+  },
+  "es": {
+    "locales": ["es-MX", "en-US"],
+    "samples": [
+      {"text": "Quiero un poco de agua.", "target": "agua"},
+      {"text": "¿Vas a volver a casa mañana?", "target": "mañana"},
+      {"text": "¿A qué hora empieza el meeting de hoy?", "target": "empieza", "english_words": ["meeting"]}
+    ]
+  },
+  "ar": {
+    "locales": ["ar-SA", "en-US"],
+    "samples": [
+      {"text": "أريد بعض الماء.", "target": "الماء"},
+      {"text": "هل ستعود إلى البيت غدًا؟", "target": "البيت"},
+      {"text": "متى يبدأ meeting اليوم؟", "target": "اليوم", "english_words": ["meeting"]}
+    ]
+  },
+  "fr": {
+    "locales": ["fr-FR", "en-US"],
+    "samples": [
+      {"text": "Je voudrais un peu d’eau.", "target": "eau"},
+      {"text": "Est-ce que tu rentres à la maison demain ?", "target": "maison"},
+      {"text": "À quelle heure commence le meeting aujourd’hui ?", "target": "commence", "english_words": ["meeting"]}
+    ]
+  }
+}

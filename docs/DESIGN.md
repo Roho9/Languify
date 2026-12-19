@@ -1,12 +1,35 @@
 # Languify design and learning notes
 
-## First experience
+## Start with what the learner understands
 
-A learner can choose Tamil or Malayalam and try an offline family exchange on the language step. Home and Learn also open Family replies. A relative asks a question, the learner asks about one expression, saves it if useful and builds a spoken reply. Saving creates a regular journal entry with lesson provenance. A matching word already in the journal keeps its original context. The examples are written practice material. They have no microphone, AI, account or speech-model dependency.
+A receptive bilingual may follow a conversation at home yet need time to form an answer. On the language step, offer one exchange before asking for any microphone, account or AI setup. Keep the instructions in English and give all seven languages the same path through the exercise. **Learn → Family replies** always opens it. Home also offers a first conversation when this language’s journal is empty.
 
-The six dinner, visit and phone exchanges are drafts for Tamil and Malayalam speaker review. Before release, ask reviewers to check spoken register, relationship, region, naturalness, spelling and transliteration. The exercise compares one example order. Other word orders can be valid. A recognition mismatch can reflect the recognizer, language variety or spelling. Only multiple-choice listening checks produce measured results in Progress. No fluency gain or pronunciation accuracy has been established.
+The first exchange takes place at the dinner table. For example, the learner hears or reads *तुम्हें क्या चाहिए?* (*Tumhein kya chaahiye?*), explores *chaahiye* in the offer and changes perspective from *tumhein* to *mujhe* in *Mujhe paani chaahiye.* The exercise asks the learner to build the reply, compare it with one example and try again from memory. The five other situations cover planning a visit, a call from home, catching up after work, missing a detail and planning a celebration.
 
-Review uses the existing FSRS scheduler. Due words come first, then new words, with the existing limits of 10 new and 30 total before repeat attempts. The learner grades recall after seeing an answer. The quiz uses journal material when it can form unambiguous four-choice prompts and falls back to a labeled starter set otherwise. A starter quiz never creates vocabulary entries. Listening items require explicit playback and a language voice.
+- **Listen or read.** When a matching voice is available, **Listen before reading** hides the written question until requested. The written path works offline without a voice or a speech recognition model.
+- **Save in context.** A lesson entry includes the word or phrase, the original question, the meaning and an example reply. An existing match keeps its original context. Reuse the six expressions alongside 15 everyday words and phrases in the starter deck for each language.
+- **Practise saying it.** Compare the tile order with one possible reply. Other orders may be valid. After hiding the answer, the learner can mark whether they needed a hint. Learn offers another try for an exchange marked with help. This self-check uses no microphone.
+- **Return to it.** The globe on Home and **Profile → Practice language** change the active language. Reset the practice screen, stop playback and end active listening. Keep each language’s self-ratings, goals, display settings, practice record and reply checks separate. Vocabulary can show multiple languages, so render each entry using its own language.
+
+## Writing systems
+
+| Language | Reading and layout checks |
+|---|---|
+| French | Keep accents, apostrophes and French punctuation. Use one spelling for display and practice. |
+| Hindi | Pair Devanagari with Latin readings. Check vowel signs, consonant clusters and the speaker forms in each reply. |
+| Malayalam | Keep script and Latin readings legible at large sizes. Check family register and regional vocabulary. |
+| Mandarin Chinese | Show Simplified Chinese and Pinyin with tone marks. Build replies from spaced Pinyin chunks so a whole Chinese sentence doesn’t become a single tile. |
+| Modern Standard Arabic | Right-align the Arabic line. Keep the reading, English explanation and controls legible left to right. Review punctuation, hamza and ʿayn. Make the distinction from home dialects visible. |
+| Spanish | Use Latin American examples and retain accents, ñ and opening question marks. Display the spelling once. |
+| Tamil | Use familiar spoken examples with Tamil script and a Latin reading. Check spelling and pronunciation against the intended family context. |
+
+Let learners choose their first line and hide the original script where there is a separate reading. Keep meanings accessible in English. The same interaction should work for a learner who recognizes a spoken question but cannot yet read the script. See the [language guide](MULTILINGUAL.md) for the scope of each variety.
+
+## Review and feedback
+
+FSRS schedules reviews after the learner grades recall. Due words come first, then new words. The initial queue allows up to 10 new words and 30 total before repeat attempts. Quiz uses the current journal when it can form unambiguous four-choice prompts. Otherwise it labels the starter set. A starter quiz never creates vocabulary entries. Listening items require a language voice and explicit playback.
+
+**Learn → Skills** shows practice estimates. **Quick check** can record a listening result from multiple-choice questions. Treat spoken attempts and text matches separately. A mismatch can reflect recognition errors, dialect or spelling. Neither pronunciation accuracy nor a gain in fluency has been established.
 
 ## Visual system
 
@@ -23,4 +46,6 @@ The speech-bubble and waveform motif carries through from the existing catalog i
 
 ## Review before shipping
 
-Run LanguifyUITests with API access disabled. Inspect the test attachments, including Tamil and Malayalam offline replies, the consent cancellation paths, starter quiz, journal, flashcards and large-text language screen. Repeat in dark appearance, at the largest accessibility size and with VoiceOver on hardware. Listen for correct script pronunciation, check bilingual wrapping, focus order, interactive targets and scroll reachability. Confirm a person can skip microphone setup, save a dinner-table expression, review it, then remove it without any network permission. Screenshot collection and assistive-technology testing require an actual running app. Test definitions and compilation alone provide no visual evidence.
+Have speakers of each target variety review the authored material for relationship, register, region, naturalness, meaning, spelling and reading. Review generated explanations separately. Both reviews are pending.
+
+Run LanguifyUITests with API access disabled. Inspect the actual test attachments for all seven languages, consent cancellation, starter quizzes, journal, flashcards and the large-text language screen. Test dark appearance, the largest accessibility size, Reduce Motion and VoiceOver on hardware. Check wrapping, focus order, touch targets, scrolling, script pronunciation and the written path when a voice is unavailable. Confirm that a learner can skip microphone setup, save an expression, switch languages and back, review it, then remove it without network permission. Test definitions and compilation alone provide no visual evidence.

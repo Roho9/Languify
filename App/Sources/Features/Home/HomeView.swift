@@ -15,6 +15,13 @@ struct HomeView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
+                    if !services.listening.state.isSessionActive {
+                        Text("Practising \(language.displayName)")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityIdentifier("home.currentLanguage")
+                    }
                     listeningCard
 
                     if !services.suggestions.pending.isEmpty {
@@ -71,6 +78,18 @@ struct HomeView: View {
                 .padding(.bottom, 32)
             }
             .navigationTitle(greeting(language))
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    @Bindable var prefs = services.preferences
+                    Menu {
+                        Picker("Practice language", selection: $prefs.preferences.language) { LanguageOptions() }
+                    } label: {
+                        Label(language.displayName, systemImage: "globe")
+                    }
+                    .accessibilityLabel("Switch language, currently \(language.displayName)")
+                    .accessibilityIdentifier("home.language")
+                }
+            }
         }
     }
 
@@ -114,7 +133,11 @@ struct HomeView: View {
     }
 
     private func greeting(_ language: HeritageLanguage) -> String {
-        language.configuration.sampleGreetingTransliteration.capitalized
+        let config = language.configuration
+        let prefs = services.preferences.preferences
+        if prefs.showNativeScript && prefs.scriptDisplay == .nativeScriptFirst { return config.sampleGreetingNative }
+        let greeting = config.sampleGreetingTransliteration
+        return greeting.prefix(1).uppercased() + greeting.dropFirst()
     }
 }
 

@@ -46,6 +46,51 @@ struct LiveRewindServiceTests {
         #expect(String(decoding: body, as: UTF8.self).contains("samples") == false)
     }
 
+    @Test func familyReplyUsesEachPrimaryAndCompanionLocale() async throws {
+        for language in HeritageLanguage.allCases {
+            let config = language.configuration
+            let conversation = try #require(ReplyPractice.examples(in: language).first)
+            let companion = TranscriptSegment(text: "Please", start: 0, end: 1)
+            let response = RewindExplanation(
+                status: .answered, kind: .respond, spokenSummary: "A suggestion.",
+                suggestedReplies: [conversation.reply]
+            )
+            let data = try LanguifyAPIClient.makeEncoder().encode(response)
+            StubURLProtocol.handler = { _ in (200, data) }
+            for confidence in [0.9, 0.4] {
+                let segment = TranscriptSegment(text: conversation.question.nativeScript, start: 0, end: 2, confidence: confidence)
+                let h = RewindHarness(transcriber: FakeTranscriber(byLocale: [
+                    config.speechLocaleIdentifier: [segment], config.englishLocaleIdentifier: [companion]
+                ]))
+                h.preferences.preferences.language = language
+                let outcome = await h.service.ask(RewindQuery(question: "How should I respond?", kind: .respond, speakAnswer: false))
+                guard case .answered(let answer) = outcome else {
+                    Issue.record("No reply for \(language.rawValue)")
+                    continue
+                }
+                #expect(answer.transcript.primary == [segment])
+                #expect(answer.transcript.english == [companion])
+                #expect(answer.spokenReply == (confidence > 0.6 ? conversation.reply.nativeScript : nil))
+                let body = try #require(StubURLProtocol.lastBody)
+                let request = try LanguifyAPIClient.makeDecoder().decode(RewindExplainRequest.self, from: body)
+                #expect(request.language == language)
+                #expect(request.transcript.languageCode == language.rawValue)
+                #expect(request.transcript.primary == [segment])
+            }
+        }
+    }
+
+    @Test func differentLanguageCannotReuseACachedTranscript() async {
+        let h = RewindHarness(transcriber: transcriber())
+        let transcript = RewindTranscript(languageCode: "ml", primary: Fixtures.malayalamSegments, english: [], windowSeconds: 30)
+        var retry = RewindQuery(question: "Try again", kind: .word, transcript: transcript, speakAnswer: false)
+        retry.sessionID = h.service.sessionID
+        h.preferences.preferences.language = .spanish
+        #expect(await h.service.ask(retry) == .notListening)
+        #expect(StubURLProtocol.requestCount == 0)
+        #expect(h.repository.entries().isEmpty)
+    }
+
     @Test func askingTwiceMergesTheEntry() async {
         StubURLProtocol.handler = { _ in (200, Fixtures.explanationJSON()) }
         let h = RewindHarness(transcriber: transcriber())

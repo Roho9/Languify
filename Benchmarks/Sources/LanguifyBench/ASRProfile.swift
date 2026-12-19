@@ -5,18 +5,20 @@ import Speech
 /// Breaks one transcription into its setup and analysis stages, to find
 /// where fixed per-request cost goes.
 enum ASRProfile {
-    static func run(path: String, iterations: Int) async throws {
+    static func run(path: String, localeID: String, iterations: Int) async throws {
         let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).deletingLastPathComponent()
         let url = root.appending(path: path)
         var rows: [[String: Double]] = []
         for _ in 0..<iterations {
             var t = DispatchTime.now().uptimeNanoseconds
             func lap() -> Double { let now = DispatchTime.now().uptimeNanoseconds; defer { t = now }; return Double(now - t) / 1e6 }
-            let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "ta-IN"))!
+            let locale = try await ASRBench.supportedLocale(localeID)
             let localeMs = lap()
             let transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [.alternativeTranscriptions], attributeOptions: [.audioTimeRange, .transcriptionConfidence])
             let initMs = lap()
-            _ = await AssetInventory.status(forModules: [transcriber])
+            guard await AssetInventory.status(forModules: [transcriber]) == .installed else {
+                throw BenchmarkError("Run asr in file mode first to install the \(localeID) model")
+            }
             let statusMs = lap()
             let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber])
             let formatMs = lap()
@@ -28,6 +30,7 @@ enum ASRProfile {
             let end = try await analyzer.analyzeSequence(from: file)
             let analyzeMs = lap()
             if let end { try await analyzer.finalizeAndFinish(through: end) }
+            else { await analyzer.cancelAndFinishNow() }
             _ = try await collector.value
             let finalizeMs = lap()
             rows.append(["supportedLocale": localeMs, "transcriberInit": initMs, "assetStatus": statusMs, "bestFormat": formatMs, "analyzerPrepare": prepareMs, "analyze": analyzeMs, "finalizeAndCollect": finalizeMs])

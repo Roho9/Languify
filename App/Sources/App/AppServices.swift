@@ -157,7 +157,7 @@ final class AppServices {
     func exportData() throws -> URL {
         try discardExports()
         let (vocab, reviews) = try repository.exportPayload()
-        let export = LearningDataExport(exportedAt: Date(), preferences: preferences.preferences, profile: preferences.profile, vocabulary: vocab, reviews: reviews)
+        let export = LearningDataExport(exportedAt: Date(), preferences: preferences.preferences, profile: preferences.profile, vocabulary: vocab, reviews: reviews, languages: preferences.progressByLanguage)
         let url = FileManager.default.temporaryDirectory.appending(path: "Languify-Export-\(UUID()).json")
         try export.encoded().write(to: url, options: [.atomic, .completeFileProtection])
         return url

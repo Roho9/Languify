@@ -1,5 +1,6 @@
 import type { ExplainRequest, Explanation } from "../schemas.js";
-import { levenshtein, skeleton } from "../text/skeleton.js";
+import { levenshtein } from "../text/skeleton.js";
+import { lookupKey, lookupSpans } from "../text/lookup.js";
 
 /**
  * Phonetic candidate retrieval for "the word that sounded like X" questions.
@@ -10,7 +11,7 @@ import { levenshtein, skeleton } from "../text/skeleton.js";
  * here, deterministically. See docs/benchmarks/ExperimentLog.md, experiment G.
  */
 export interface Candidate {
-  /** The word or two-word span as the recogniser wrote it. */
+  /** The word or short expression as the recogniser wrote it. */
   surface: string;
   key: string;
   utterance: number;
@@ -36,26 +37,36 @@ function score(query: string, word: string): number {
 export function findCandidates(req: Pick<ExplainRequest, "sounds_like" | "transcript">): Candidate[] {
   const raw = req.sounds_like?.trim();
   if (!raw) return [];
+  const language = req.transcript.language_code;
   // "thinni or thanni", "madi/mazha": the learner already offered alternatives.
-  const queries = raw.split(/\s+or\s+|\s*\/\s*|\s*,\s*/i).map((q) => skeleton(q).replace(/ /g, "")).filter(Boolean);
+  const queries = raw.split(/\s+or\s+|\s*\/\s*|\s*,\s*/i).map((q) => lookupKey(q, language)).filter(Boolean);
+  if (!queries.length) return [];
   const best = new Map<string, Candidate>();
+  const seen = new Set<string>();
   req.transcript.primary.forEach((segment, utterance) => {
-    const words = segment.text.split(/\s+/).filter(Boolean);
-    const spans: string[] = [...words];
-    for (let i = 0; i + 1 < words.length; i++) spans.push(`${words[i]} ${words[i + 1]}`);
-    for (const surface of spans) {
-      // Four alternatives plus the question must fit the clarification contract.
-      if (surface.length > 64) continue;
-      const key = skeleton(surface).replace(/ /g, "");
-      if (key.length < 2) continue;
-      const s = Math.min(...queries.map((q) => score(q, key)));
+    for (const surface of lookupSpans(segment.text, language, raw)) {
+      if (seen.has(surface)) continue;
+      seen.add(surface);
+      const key = lookupKey(surface, language);
+      // A one-vowel Mandarin syllable such as è (饿) can be a full word.
+      if (key.length < 2 && !(language === "zh" && /^\p{Script=Han}$/u.test(surface) && queries.includes(key))) continue;
+      // Tamil and Malayalam support short partial hints. In languages
+      // with character segmentation or omitted vowels avoid a prefix match
+      // to every phrase beginning with the same syllable or consonants.
+      const s = Math.min(...queries.map((q) => {
+        if (language === "ta" || language === "ml") return score(q, key);
+        if (q.length <= 3) return q === key ? 0 : 1;
+        const length = Math.max(q.length, key.length);
+        if (Math.abs(q.length - key.length) > MATCH_THRESHOLD * length) return 1;
+        return levenshtein(q, key) / length;
+      }));
       if (s > MATCH_THRESHOLD) continue;
       // Candidates are distinct when spelled differently. The phonetic key
       // merges t/d/th etc. for tolerant matching, which would conflate
       // genuinely different words (kadai "shop" vs kathai "story").
       const id = surface.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M} ]/gu, "");
       const existing = best.get(id);
-      if (!existing || s < existing.score) best.set(id, { surface: surface.replace(/[.,?!]/g, ""), key, utterance, score: s });
+      if (!existing || s < existing.score) best.set(id, { surface, key, utterance, score: s });
     }
   });
   // A two-word span that merely contains a matching single word is the same

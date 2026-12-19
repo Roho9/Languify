@@ -83,7 +83,7 @@ public struct TutorTurnRequest: Codable, Sendable {
     public var language: HeritageLanguage
     public var scenario: String
     public var history: [TutorMessage]
-    /// What the recogniser heard the learner say (romanised).
+    /// Typed input or a speech hypothesis in the script returned by the recogniser.
     public var learnerUtterance: String
     public var learnerUtteranceConfidence: Double?
     public var learner: LearnerSnapshot
@@ -258,19 +258,31 @@ public final class LanguifyAPIClient: Sendable {
     /// Generous timeouts: a local open-weight model (Ollama) takes about
     /// 15 to 20 s per explanation on Apple silicon, longer on a cold start.
     public func explain(_ body: RewindExplainRequest, timeout: TimeInterval = 60) async throws -> RewindExplanation {
-        try await send("POST", "/v1/rewind/explain", body: body, timeout: timeout)
+        guard body.language.rawValue == body.transcript.languageCode else { throw APIError.invalidResponse }
+        return try await send("POST", "/v1/rewind/explain", body: body, timeout: timeout)
     }
 
     public func tutorTurn(_ body: TutorTurnRequest) async throws -> TutorTurnResponse {
-        try await send("POST", "/v1/tutor/turn", body: body, timeout: 60)
+        var turn: TutorTurnResponse = try await send("POST", "/v1/tutor/turn", body: body, timeout: 60)
+        turn.reply = try turn.reply.validated(for: body.language)
+        if var correction = turn.correction {
+            correction.natural = try correction.natural.validated(for: body.language)
+            turn.correction = correction
+        }
+        return turn
     }
 
     public func suggestions(_ body: SuggestionsRequest) async throws -> SuggestionsResponse {
-        try await send("POST", "/v1/suggestions", body: body, timeout: 90)
+        guard body.language.rawValue == body.transcript.languageCode else { throw APIError.invalidResponse }
+        return try await send("POST", "/v1/suggestions", body: body, timeout: 90)
     }
 
     public func lesson(_ body: LessonRequest) async throws -> Lesson {
-        try await send("POST", "/v1/lessons", body: body, timeout: 90)
+        var lesson: Lesson = try await send("POST", "/v1/lessons", body: body, timeout: 90)
+        for i in lesson.steps.indices {
+            lesson.steps[i].model = try lesson.steps[i].model?.validated(for: body.language)
+        }
+        return lesson
     }
 
     public func verifyEntitlements(_ body: EntitlementRequest) async throws -> EntitlementResponse {

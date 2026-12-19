@@ -9,16 +9,19 @@ public struct LearningDataExport: Codable, Sendable {
     public var exportedAt: Date
     public var preferences: UserPreferences
     public var profile: LearnerProfile?
+    /// Added to version 1 as an optional field so older exports still decode.
+    public var languages: [String: LanguageProgress]?
     public var vocabulary: [ExportedVocabulary]
     public var reviews: [ExportedReview]
 
-    public init(exportedAt: Date, preferences: UserPreferences, profile: LearnerProfile?, vocabulary: [ExportedVocabulary], reviews: [ExportedReview]) {
+    public init(exportedAt: Date, preferences: UserPreferences, profile: LearnerProfile?, vocabulary: [ExportedVocabulary], reviews: [ExportedReview], languages: [String: LanguageProgress]? = nil) {
         self.formatVersion = Self.formatVersion
         self.exportedAt = exportedAt
         self.preferences = preferences
         self.profile = profile
         self.vocabulary = vocabulary
         self.reviews = reviews
+        self.languages = languages
     }
 
     public func encoded() throws -> Data {
@@ -71,4 +74,38 @@ public struct ExportedReview: Codable, Sendable, Equatable {
         self.reviewedAt = reviewedAt
         self.grade = grade
     }
+}
+
+/// Per-language progress contains no recordings, transcript text, account or consent data.
+public struct LanguageProgress: Codable, Sendable {
+    public var skills: Set<SkillFocus>
+    public var rating: SelfRating
+    public var goals: Set<LearningGoal>
+    public var scriptDisplay: ScriptDisplay
+    public var showNativeScript: Bool
+    public var profile: LearnerProfile
+    public var replies: [String: ReplyConfidence]
+
+    public init(preferences: UserPreferences, profile: LearnerProfile, replies: [String: ReplyConfidence] = [:]) {
+        skills = preferences.skills
+        rating = preferences.selfRating
+        goals = preferences.goals
+        scriptDisplay = preferences.scriptDisplay
+        showNativeScript = preferences.showNativeScript
+        self.profile = profile
+        self.replies = replies
+    }
+
+    public func apply(to preferences: inout UserPreferences) {
+        preferences.skills = skills
+        preferences.selfRating = rating
+        preferences.goals = goals
+        preferences.scriptDisplay = scriptDisplay
+        preferences.showNativeScript = showNativeScript
+    }
+}
+
+/// A self-report, deliberately separate from the measured listening check.
+public enum ReplyConfidence: String, Codable, Sendable {
+    case withHelp, onMyOwn
 }

@@ -255,7 +255,7 @@ struct AskSheet: View {
                 } header: {
                     Text("Roughly how did it sound? (optional)")
                 } footer: {
-                    Text("Spell it however you like, e.g. \u{201C}madi\u{201D} or \u{201C}vaenum\u{201D}.")
+                    Text("Type the word as it sounds to you, or use its usual spelling.")
                 }
                 Section {
                     TextField("e.g. My mom was talking about dinner", text: $draft.context, axis: .vertical)

@@ -1,8 +1,24 @@
-# Languify release status · 15 December 2026
+# Languify release status · 19 December 2026
 
-**Engineering candidate on `codex/release-readiness`. Public launch remains blocked.** This branch keeps the offline learning experience available when speech models, credentials or a trusted service are unavailable. The first distribution configuration is guest-only with optional iCloud. Account linking and purchases remain disabled. No public AI endpoint, price or release date has been selected.
+**Public launch remains blocked.** Languify keeps the offline learning experience available when speech models, credentials or a trusted service are unavailable. The first distribution configuration is guest-only with optional iCloud. Account linking and purchases remain disabled. No public AI endpoint, price or release date has been selected.
 
-## What changed
+## Seven-language update
+
+[Research, language matrix and limitations](MULTILINGUAL.md) cover the new Mandarin Chinese, Hindi, Spanish, Modern Standard Arabic and French courses and the existing Tamil and Malayalam courses. The interface is English. Each language has 6 offline exchanges and 21 starter entries. Listening before reading, replying from memory, marking a hint and returning for another try work alongside the journal, quizzes and review. The microphone is optional for this learning path. Rewind adds an optional matching voice after the English explanation for an explicit reply request.
+
+On `codex/seven-languages` the local checks on 19 December were as follows.
+
+| Layer | Evidence |
+|---|---|
+| iPhone source | Debug modules emitted for arm64 iPhoneOS and iPhoneSimulator with Xcode 27.3, including widget and app tests. UI tests type-checked. [Hosted CI](https://github.com/Roho9/Languify/actions/workflows/ci.yml?query=branch%3Acodex%2Fseven-languages) records execution separately. |
+| Swift | 102 LanguifyKit tests and 17 tests against actual starter, progress and journal sources in a temporary Mac package passed. The latter overlap iOS coverage. macOS could not register Core Data change notifications in this sandbox. |
+| Service | 110 tests, two TypeScript checks, build and dependency audit passed. Historical replay admitted 94 of 98 responses, rejecting 4 on script. A local model supplied replies for 7 of 7 invented questions on the second run. Language review is open. |
+| Benchmarks | 9 Swift and 7 Python tests passed. Archived Tamil results were replayed unchanged. Mock transcripts exercise the seven-language harness. [Quick Mac buffer run](../Results/Raw/buffer/buffer-20261219T192049Z.json) passed 120 of 120 boundaries, 250 ns worst median append and 0.162 ms median 120-second snapshot. |
+| Privacy | 16 source checks passed. Export and both deletion modes include inactive profiles. Physical-device and network validation remain open. |
+
+The previous Debug build opened on an iPhone with its selected speech model ready. This does not establish speech or AirPods performance for the seven-language build. No TestFlight or App Store release is claimed.
+
+## Previous release-readiness work
 
 - Live Rewind now requires participant agreement in the app. The shortcut opens the app. Audio capture, pending permission grants, route changes and asynchronous answers respect stop and privacy changes. A larger listening window or expanded automatic use requires renewed agreement.
 - The processor disclosure governs permission to share text. The client checks the endpoint and disclosure, scopes credentials to the service and requires a completed deletion response before relinquishing credentials. Unconfirmed transcript fragments stay out of the journal.
@@ -12,7 +28,7 @@
 
 See [workstream ownership and commits](AGENT_COORDINATION.md), [design decisions](ARCHITECTURE_DECISIONS.md) and the [prioritized backlog](MASTER_PLAN.md).
 
-## Evidence
+## Earlier evidence from 15 December
 
 Baseline at `61e1006` had 69 LanguifyKit, 6 benchmark and 38 backend tests passing. The initial working tree was clean. The historical October benchmark report describes an earlier version.
 
@@ -33,7 +49,9 @@ The [first hosted run](https://github.com/Roho9/Languify/actions/runs/4960621659
 
 Review of 32 synthetic screenshots revealed that the simulator ignored a requested appearance change. Both images labeled dark were light. It also exposed a duplicate word on the flashcard back and a premature Download button before model availability was known. The follow-up uses a Debug-only appearance selection and verifies the actual screenshot luminance. It removes the duplicate line, checks speech assets before offering a download, adjusts unscored practice instructions and includes goals and saved-context screenshots. A subsequent review also identified stale Quick Check questions when changing languages. Changing language now resets the Learn navigation stack and stops prior playback. Confirm the behavior on hardware in G4. Check the [branch runs](https://github.com/Roho9/Languify/actions/workflows/ci.yml?query=branch%3Acodex%2Frelease-readiness) for post-merge builds and the ios-screenshots artifact.
 
-The initial local `xcodebuild test` attempt stopped during nested package sandboxing. CoreSimulator and CoreDevice were unavailable. After an Xcode update, local command-line tools also requested license acceptance. No agreement was accepted. Use hosted CI as the build evidence.
+[PR 2](https://github.com/Roho9/Languify/pull/2) merged at `81b13e3` and [all three main jobs](https://github.com/Roho9/Languify/actions/runs/49716471040) passed. On Xcode 27.3, Swift 6.4.4 rejected ActivityKit updates and endings because the build inferred main actor isolation on the shared attributes. Marking `ListeningActivityAttributes` nonisolated keeps the value type usable across actors. The session controller remains on the main actor.
+
+With that fix, the Swift compiler emitted Debug modules for LanguifyKit, the app, the widget and app tests and type-checked the UI tests against the arm64 iPhoneOS and iPhoneSimulator 27.3 SDKs. All 16 source privacy checks passed. Local `xcodebuild` stopped at nested package sandboxing. Hosted CI covers the full project build. Signing, model availability, capture and AirPods routing still require a physical iPhone.
 
 ## Performance evidence
 

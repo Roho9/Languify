@@ -107,13 +107,14 @@ public struct QuizGenerator: Sendable {
 
     /// Only blank a complete word or phrase. A repeated answer would give
     /// away the solution, so those sentences use a different question type.
+    /// Preserve accents and Pinyin tones since they can distinguish words.
     static func blank(_ word: String, in sentence: String) -> String? {
         guard !key(word).isEmpty else { return nil }
         func partOfWord(_ ch: Character) -> Bool { ch.isLetter || ch.isNumber || ch == "'" || ch == "’" }
         var answer: Range<String.Index>?
         var start = sentence.startIndex
         while start < sentence.endIndex,
-              let range = sentence.range(of: word, options: [.caseInsensitive, .diacriticInsensitive], range: start..<sentence.endIndex) {
+              let range = sentence.range(of: word, options: [.caseInsensitive], range: start..<sentence.endIndex) {
             guard !range.isEmpty else { return nil }
             start = range.upperBound
             if range.lowerBound > sentence.startIndex && partOfWord(sentence[sentence.index(before: range.lowerBound)]) { continue }

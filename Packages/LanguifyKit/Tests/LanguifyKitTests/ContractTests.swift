@@ -108,6 +108,9 @@ struct QuestionKindTests {
         ("Can you explain what was just said?", .gist),
         ("Can you explain that sentence in simpler English?", .sentence),
         ("What is the difference between those two words?", .word),
+        ("How do I say that word?", .pronunciation),
+        ("How can I say yes?", .respond),
+        ("What did her answer mean?", .gist),
         ("hmm", .auto),
     ])
     func infersKind(_ question: String, _ expected: RewindQuestionKind) {

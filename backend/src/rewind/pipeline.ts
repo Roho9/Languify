@@ -18,7 +18,7 @@ export function retrieve(req: ExplainRequest, enabled = true): Retrieval | null 
     const segments = req.transcript.primary.filter((s) => s.text.trim());
     const previous = segments.at(-2);
     const last = segments.at(-1);
-    if (previous && last && previous.end <= last.start && ![previous, last].some((s) => /[.?!]\s+\S/.test(s.text.trim()))) {
+    if (previous && last && previous.end <= last.start && ![previous, last].some((s) => /(?:[.?!]\s+|[。！？؟।]\s*)\S/u.test(s.text.trim()))) {
       return { kind: "previous", segment: previous };
     }
   }
