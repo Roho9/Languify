@@ -175,7 +175,7 @@ private struct AnswerSnippet: View {
         VStack(alignment: .leading, spacing: 8) {
             if let item = answer.explanation.items.first {
                 Text(item.transliteration).font(.title2.weight(.semibold))
-                if !item.nativeScript.isEmpty { Text(item.nativeScript).font(.title3) }
+                if !item.nativeScript.isEmpty && item.nativeScript != item.transliteration { Text(item.nativeScript).font(.title3) }
                 Text(item.englishMeaning).foregroundStyle(.secondary)
             } else if let heard = answer.explanation.heard {
                 Text(heard.englishNatural).font(.headline)

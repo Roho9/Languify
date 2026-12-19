@@ -2,7 +2,7 @@
 
 ## Speech and synthesis
 
-Use Apple’s on-device SpeechAnalyzer when the target locale and installed assets are available. Check model status at runtime. Historical Mac results for synthetic Tamil and English do not establish iPhone support or accuracy. Test Malayalam, mixed-language speech, dialects and voice availability on real devices. Use the offline learning path when speech assets are unavailable. No remote speech recognition or speech synthesis fallback is authorized.
+Use Apple’s on-device SpeechAnalyzer when the target locale and installed assets are available. Check model status at runtime. Historical Mac results for synthetic Tamil and English do not establish iPhone support or accuracy. Test [all seven languages](MULTILINGUAL.md), mixed-language speech, dialects and voice availability on real devices. Use the offline learning path when speech assets are unavailable. No remote speech recognition or speech synthesis fallback is authorized.
 
 ## Contextual explanations
 
@@ -26,10 +26,13 @@ This small uncontrolled run does not establish a latency improvement. These exam
 Run from `backend/` with already installed local models. Record new results separately with model digest, Git SHA and prompt version.
 
 ```sh
+node --import tsx bench/multilingual.ts gemma3:27b
 node --import tsx bench/bilingual.ts gemma3:12b
 node --import tsx bench/bilingual.ts gemma3:27b
 node --import tsx bench/replay-contracts.ts
 ```
+
+The multilingual command exercises the seven current Rewind pipelines with invented text. Append a single code such as `ar` to repeat one language. The bilingual commands retain historical Tamil and Malayalam inputs. Compare the English description, the native reply and its reading independently. A returned answer can still contain the wrong register, speaker gender or reading. Review the [current findings](MULTILINGUAL.md#evidence-and-limits).
 
 ## Benchmark plan (required before launch)
 

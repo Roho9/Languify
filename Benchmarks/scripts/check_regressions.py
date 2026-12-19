@@ -10,6 +10,9 @@ import json
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).parent))
+from asr_common import is_tamil_baseline
+
 ROOT = Path(__file__).resolve().parents[2]
 T = json.loads((ROOT / "Benchmarks/regression-thresholds.json").read_text())
 failures, skipped, passed = [], [], []
@@ -56,9 +59,10 @@ agg = sorted((ROOT / "Results/Aggregated").glob("asr_asr-*.json"))
 asr = None
 for p in agg:
     d = json.loads(p.read_text())
-    if d["overall"]["n_clips"] >= 500:
+    if is_tamil_baseline(d):
         asr = d
 if asr:
+    expect("asr.tamil_pilot_complete", asr["overall"]["errors"] == 0, f"{asr['overall']['errors']} clip errors")
     clean = next(c for c in asr["conditions"] if c["label"] == "clean/normal")
     expect("asr.clean_target_hit", clean["target_hit_rate"] >= T["asr"]["clean_normal_target_hit_min"], f"{clean['target_hit_rate'] * 100:.1f}% (min {T['asr']['clean_normal_target_hit_min'] * 100:.1f}%)")
     expect("asr.clean_cer", clean["cer_mean"] <= T["asr"]["clean_normal_cer_max"], f"{clean['cer_mean']:.3f} (max {T['asr']['clean_normal_cer_max']})")

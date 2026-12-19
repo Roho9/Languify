@@ -3,10 +3,13 @@ import { z } from "zod";
 // Wire contracts shared with the iOS app (LanguifyKit). Keys are snake_case
 // because the app encodes with `.convertToSnakeCase`.
 
-export const Language = z.enum(["ta", "ml"]);
+export const Language = z.enum(["ta", "ml", "zh", "hi", "es", "ar", "fr"]);
 export type Language = z.infer<typeof Language>;
 
-export const LANGUAGE_NAMES: Record<Language, string> = { ta: "Tamil", ml: "Malayalam" };
+export const LANGUAGE_NAMES: Record<Language, string> = {
+  ta: "Tamil", ml: "Malayalam", zh: "Mandarin Chinese", hi: "Hindi",
+  es: "Spanish", ar: "Modern Standard Arabic", fr: "French",
+};
 
 export const QuestionKind = z.enum(["auto", "word", "sentence", "expression", "gist", "respond", "grammar", "pronunciation"]);
 
@@ -114,8 +117,11 @@ export function checkExplanation(e: Explanation): string | null {
     if (!e.clarification?.question.trim() || choices.size < 2) return "clarification without two distinct options";
   } else if (e.clarification) return "unexpected clarification";
   if (e.status === "uncertain" && !e.uncertainty_note?.trim()) return "uncertain without an explanation";
-  if (e.status === "no_relevant_speech" && (e.items.length || e.heard || e.suggested_replies.length || e.grammar_note)) {
+  if (e.status === "no_relevant_speech" && (e.items.length || e.heard || e.suggested_replies.length || e.grammar_note || e.alternatives.length)) {
     return "translation provided for absent speech";
+  }
+  if (e.status === "answered" && e.kind === "respond" && !e.suggested_replies.length) {
+    return "reply request answered without a suggested reply";
   }
   if (e.status === "answered" && e.items.length === 0 && !e.heard && e.suggested_replies.length === 0 && !e.grammar_note) {
     return "answered without content";

@@ -50,6 +50,13 @@ struct InsightsView: View {
                     StatCard(value: "\(reviewCount)", label: "Reviews")
                 }
 
+                if !services.preferences.replies.isEmpty {
+                    Card {
+                        SectionHeader(title: "\(language.displayName) replies", subtitle: "Your own check after trying a reply from memory.")
+                        LabeledContent("On my own", value: "\(services.preferences.replies.values.filter { $0 == .onMyOwn }.count)")
+                        LabeledContent("Try again", value: "\(services.preferences.replies.values.filter { $0 == .withHelp }.count)")
+                    }
+                }
                 Card {
                     SectionHeader(title: "Focus next")
                     ForEach(profile.focusAreas.prefix(2)) { dimension in

@@ -1,72 +1,72 @@
 #!/usr/bin/env python3 -I
-"""Scores an ASR run (Results/Raw/asr/*.json) against the Tamil pilot
+"""Scores an ASR run (Results/Raw/asr/*.json) against its manifest
 annotations and writes Results/Aggregated/asr_<runID>.json.
 
 Usage: python3 -I Benchmarks/scripts/score_asr.py [Results/Raw/asr/<run>.json]
-Defaults to the newest full (560-clip) run.
+Defaults to the newest full Tamil pilot run.
 """
 import json
+import math
 import sys
 from collections import defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from stats import auroc, bootstrap_ci, levenshtein, mean, percentile, wilson  # noqa: E402
-from tamil_romanize import latin_words, skeleton  # noqa: E402
+from asr_common import TAMIL_PILOT, load_run, normalize
+from tamil_romanize import latin_words  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 def newest_full_run():
     runs = sorted((ROOT / "Results/Raw/asr").glob("*.json"))
-    full = [r for r in runs if len(json.loads(r.read_text())["results"]) >= 500]
-    return full[-1] if full else runs[-1]
+    for path in reversed(runs):
+        run = json.loads(path.read_text())
+        if run["dataset"] == TAMIL_PILOT and len(run["results"]) == 560:
+            return path
+    raise ValueError("Supply the path to a raw speech run. No full Tamil pilot found.")
 
 
-def score(run_path: Path):
-    run = json.loads(run_path.read_text())
-    ann = json.loads((ROOT / "BenchmarkData/Annotations/tamil_pilot_v1.json").read_text())
-    sentences = {s["id"]: s for s in ann["sentences"]}
+def finite(value):
+    # JSON has no NaN. A tiny smoke test may have no misses, hits or confidence.
+    if isinstance(value, dict):
+        return {key: finite(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [finite(item) for item in value]
+    return None if isinstance(value, float) and not math.isfinite(value) else value
 
+
+def score(run_path: Path, root=ROOT):
+    run, scored = load_run(run_path, root)
+    language = run["language"]
     rows = []
-    for r in run["results"]:
-        s = sentences[r["sentence_id"]] if "sentence_id" in r else sentences[r["sentenceID"]]
-        ta = next((h for h in r["hypotheses"] if h["locale"].startswith("ta")), None)
-        en = next((h for h in r["hypotheses"] if h["locale"].startswith("en")), None)
-        ref = skeleton(s["text"])
-        hyp = skeleton(ta["text"]) if ta else ""
-        ref_c, hyp_c = ref.replace(" ", ""), hyp.replace(" ", "")
-        target = skeleton(s["target"]["native"]).replace(" ", "")
-        # The target must match 1 to 3 consecutive recognised words (joined)
-        # within 20% character error. Matching across arbitrary character
-        # spans was too lenient: it found short words inside garbled output.
-        tokens = hyp.split()
-        spans = ["".join(tokens[i:i + k]) for k in (1, 2, 3) for i in range(len(tokens) - k + 1)]
-        # Also accept the target at the start or end of a span, since Tamil
-        # particles attach to words ("boring-aa irundhuchu" -> "aagirundhuchu").
-        candidates = spans + [sp[-len(target):] for sp in spans if len(sp) > len(target)] + [sp[:len(target)] for sp in spans if len(sp) > len(target)]
-        target_cer = min((levenshtein(target, sp) / max(1, len(target)) for sp in candidates), default=1.0)
-        english = latin_words(s["text"])
-        ta_words = set(skeleton(ta["text"]).split()) if ta else set()
-        en_words = set(skeleton(en["text"]).split()) if en else set()
+    for result in scored:
+        r, s = result["raw"], result["sentence"]
+        primary, en = result["primary"], result["english"]
+        ref, hyp = result["ref"], result["hyp"]
+        # Latin letters alone don't identify English in e.g. Spanish.
+        if language != "ta" and s["category"] == "codeswitch" and not s.get("english_words"):
+            raise ValueError("Provide english_words for code-switched annotations")
+        english = [normalize(w, language) for w in s.get("english_words", latin_words(s["text"]) if language == "ta" else [])]
+        primary_words = set(hyp.split())
+        en_words = set(normalize(en["text"], language).split()) if en else set()
         rows.append(dict(
             clip=r["clipID"], sentence=s["id"], category=s["category"], condition=r["condition"], rate=r["rate"], snr=r.get("snrDb"),
-            cer=levenshtein(ref_c, hyp_c) / max(1, len(ref_c)),
-            wer=levenshtein(ref.split(), hyp.split()) / max(1, len(ref.split())),
-            exact=ref_c == hyp_c,
-            target_hit=target_cer <= 0.2,
-            target_cer=target_cer,
+            cer=result["cer"],
+            wer=levenshtein(ref.split(), hyp.split()) / len(ref.split()) if language != "zh" else None,
+            exact=result["exact"],
+            target_hit=result["target_cer"] <= 0.2,
             english_total=len(english),
-            english_ta=sum(skeleton(w) in ta_words for w in english),
-            english_en=sum(skeleton(w) in en_words for w in english),
-            conf_mean=ta.get("meanConfidence") if ta else None,
-            conf_min=ta.get("minConfidence") if ta else None,
-            latency_ta=ta["latencyMs"] if ta else None,
-            latency_en=en["latencyMs"] if en else None,
+            english_primary=sum(w in primary_words for w in english),
+            english_en=sum(w in en_words for w in english),
+            english_union=sum(w in primary_words or w in en_words for w in english),
+            conf_mean=primary.get("meanConfidence") if primary else None,
+            conf_min=primary.get("minConfidence") if primary else None,
+            latency_primary=primary["latencyMs"] if primary else None,
             latency_combined=r["combinedLatencyMs"],
             audio_s=r["audioSeconds"],
             error=r.get("error"),
-            hyp=ta["text"] if ta else "",
         ))
 
     def summarize(subset, label):
@@ -76,18 +76,23 @@ def score(run_path: Path):
         hits = sum(x["target_hit"] for x in subset)
         exact = sum(x["exact"] for x in subset)
         cer = [x["cer"] for x in subset]
-        lat = [x["latency_combined"] for x in subset if x["latency_combined"]]
-        rtf = [x["latency_ta"] / 1000 / x["audio_s"] for x in subset if x["latency_ta"] and x["audio_s"]]
-        return dict(
+        lat = [x["latency_combined"] for x in subset]
+        rtf = [x["latency_primary"] / 1000 / x["audio_s"] for x in subset if x["latency_primary"] and x["audio_s"]]
+        summary = dict(
             label=label, n_clips=len(subset), n_sentences=len(groups),
             cer_mean=mean(cer), cer_ci95=bootstrap_ci(groups, lambda xs: mean([x["cer"] for x in xs])),
-            wer_mean=mean([x["wer"] for x in subset]), wer_ci95=bootstrap_ci(groups, lambda xs: mean([x["wer"] for x in xs])),
+            wer_mean=mean([x["wer"] for x in subset]) if language != "zh" else None,
+            wer_ci95=bootstrap_ci(groups, lambda xs: mean([x["wer"] for x in xs])) if language != "zh" else None,
             target_hit_rate=hits / len(subset), target_hit_ci95=wilson(hits, len(subset)),
             exact_rate=exact / len(subset),
             latency_ms=dict(p50=percentile(lat, 50), p90=percentile(lat, 90), p95=percentile(lat, 95), max=max(lat) if lat else None),
-            ta_real_time_factor_p50=percentile(rtf, 50),
+            primary_real_time_factor_p50=percentile(rtf, 50),
             errors=sum(1 for x in subset if x["error"]),
         )
+
+        if language == "ta":
+            summary["ta_real_time_factor_p50"] = summary["primary_real_time_factor_p50"]
+        return summary
 
     def cond_key(x):
         if x["condition"] == "clean":
@@ -100,27 +105,35 @@ def score(run_path: Path):
     for x in rows:
         by_condition[cond_key(x)].append(x)
     order = ["clean/slow", "clean/normal", "clean/fast", "pink_noise/+20dB", "pink_noise/+10dB", "pink_noise/+0dB", "pink_noise/-5dB", "english_babble/+10dB", "english_babble/+0dB", "overlapping_speaker"]
+    order += sorted(set(by_condition) - set(order))
     conditions = [summarize(by_condition[k], k) for k in order if k in by_condition]
 
     clean = by_condition.get("clean/normal", [])
     categories = []
-    for cat in ["everyday", "uncommon", "idiom", "codeswitch"]:
+    for cat in dict.fromkeys(["everyday", "uncommon", "idiom", "codeswitch"] + [x["category"] for x in clean]):
         sub = [x for x in clean if x["category"] == cat]
         if sub:
             categories.append(summarize(sub, f"clean/normal/{cat}"))
 
     cs = [x for x in clean if x["category"] == "codeswitch"]
     en_total = sum(x["english_total"] for x in cs)
+    primary_hits = sum(x["english_primary"] for x in cs)
+    union = sum(x["english_union"] for x in cs)
+    if language == "ta":
+        # Preserve the historical pilot's best-per-clip convention.
+        union = sum(max(x["english_primary"], x["english_en"]) for x in cs)
     english = dict(
         n_english_words=en_total,
-        recall_ta_model=sum(x["english_ta"] for x in cs) / max(1, en_total),
-        recall_ta_ci95=wilson(sum(x["english_ta"] for x in cs), en_total),
-        recall_en_model=sum(x["english_en"] for x in cs) / max(1, en_total),
-        recall_union=sum(min(x["english_total"], max(x["english_ta"], x["english_en"])) for x in cs) / max(1, en_total),
+        recall_primary_model=primary_hits / en_total if en_total else None,
+        recall_primary_ci95=wilson(primary_hits, en_total) if en_total else None,
+        recall_en_model=sum(x["english_en"] for x in cs) / en_total if en_total and len(run["locales"]) > 1 else None,
+        recall_union=union / en_total if en_total and len(run["locales"]) > 1 else None,
     )
+    if language == "ta":
+        english.update(recall_ta_model=english["recall_primary_model"], recall_ta_ci95=english["recall_primary_ci95"])
 
     # Does recogniser confidence flag target-word misses? (all conditions)
-    with_conf = [x for x in rows if x["conf_min"] is not None]
+    with_conf = [x for x in rows if x["conf_min"] is not None and x["conf_mean"] is not None]
     calibration = dict(
         n=len(with_conf),
         auroc_min_conf_detects_target_miss=auroc([1 - x["conf_min"] for x in with_conf if not x["target_hit"]], [1 - x["conf_min"] for x in with_conf if x["target_hit"]]),
@@ -131,15 +144,17 @@ def score(run_path: Path):
     )
 
     out = dict(
-        source_run=str(run_path.relative_to(ROOT)), metadata=run["metadata"], source_label=run["sourceLabel"], mode=run["mode"],
+        source_run=str(run_path.relative_to(root)), language=language, dataset=run["dataset"], locales=run["locales"],
+        metadata=run["metadata"], source_label=run["sourceLabel"], mode=run["mode"],
         overall=summarize(rows, "all"), conditions=conditions, categories_clean_normal=categories,
         english_in_codeswitch=english, confidence_calibration=calibration,
-        worst_clean_examples=sorted(([dict(clip=x["clip"], cer=x["cer"], hyp=x["hyp"]) for x in clean]), key=lambda d: -d["cer"])[:8],
+        worst_clean_examples=sorted(([dict(clip=x["clip"], cer=x["cer"]) for x in clean]), key=lambda d: -d["cer"])[:8],
         cold_start_first_clip_ms=rows[0]["latency_combined"] if rows else None,
     )
-    dest = ROOT / "Results/Aggregated" / f"asr_{run['metadata']['runID']}.json"
+    out = finite(out)
+    dest = root / "Results/Aggregated" / f"asr_{run['metadata']['runID']}.json"
     dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text(json.dumps(out, ensure_ascii=False, indent=1))
+    dest.write_text(json.dumps(out, ensure_ascii=False, indent=1, allow_nan=False))
     return out, dest
 
 
@@ -148,10 +163,11 @@ def main():
     if not path.is_absolute():
         path = ROOT / path
     out, dest = score(path)
-    print(f"Run {out['metadata']['runID']}  ({out['source_label']})  mode={out['mode']}")
+    print(f"Run {out['metadata']['runID']}  ({out['language']}, {out['source_label']})  mode={out['mode']}")
     print(f"{'condition':24} {'clips':>5} {'CER':>6} {'95% CI':>15} {'WER':>6} {'target hit':>10} {'95% CI':>15} {'lat p50':>8} {'p95':>6}")
     for c in out["conditions"] + out["categories_clean_normal"]:
-        print(f"{c['label']:24} {c['n_clips']:5} {c['cer_mean']:6.3f} [{c['cer_ci95'][0]:.3f},{c['cer_ci95'][1]:.3f}] {c['wer_mean']:6.3f} {c['target_hit_rate']*100:9.1f}% [{c['target_hit_ci95'][0]*100:5.1f},{c['target_hit_ci95'][1]*100:5.1f}] {c['latency_ms']['p50']:8.0f} {c['latency_ms']['p95']:6.0f}")
+        wer = f"{c['wer_mean']:.3f}" if c['wer_mean'] is not None else "n/a"
+        print(f"{c['label']:24} {c['n_clips']:5} {c['cer_mean']:6.3f} [{c['cer_ci95'][0]:.3f},{c['cer_ci95'][1]:.3f}] {wer:>6} {c['target_hit_rate']*100:9.1f}% [{c['target_hit_ci95'][0]*100:5.1f},{c['target_hit_ci95'][1]*100:5.1f}] {c['latency_ms']['p50']:8.0f} {c['latency_ms']['p95']:6.0f}")
     print("English words in code-switched speech:", json.dumps(out["english_in_codeswitch"]))
     print("Confidence calibration:", json.dumps(out["confidence_calibration"]))
     print("Cold start first clip ms:", out["cold_start_first_clip_ms"])

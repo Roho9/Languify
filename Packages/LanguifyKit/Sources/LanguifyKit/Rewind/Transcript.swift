@@ -26,8 +26,8 @@ public struct TranscriptSegment: Codable, Equatable, Sendable {
 /// code-switched speech, in English.
 public struct RewindTranscript: Codable, Equatable, Sendable {
     public var languageCode: String
-    /// Segments from the heritage-language recogniser. Apple's Tamil and
-    /// Malayalam models emit romanised (Latin) text, not native script.
+    /// As returned by the selected recogniser. The output script can vary
+    /// with the model, locale and speech in the window.
     public var primary: [TranscriptSegment]
     /// Segments from the English recogniser over the same audio.
     public var english: [TranscriptSegment]
@@ -115,8 +115,10 @@ public enum RewindQuestionKind: String, Codable, CaseIterable, Sendable {
     public static func infer(from question: String) -> RewindQuestionKind {
         let q = question.lowercased()
         func has(_ words: String...) -> Bool { words.contains { q.contains($0) } }
-        if has("respond", "reply", "answer", "how do i say", "how would i say", "what should i say") { return .respond }
-        if has("pronounc", "how do i say that word", "say it") { return .pronunciation }
+        if has("pronounc", "how do i say that word", "how do i say this word") { return .pronunciation }
+        if has("answer mean", "reply mean") { return .gist }
+        if has("respond", "reply", "answer", "how do i say", "how would i say", "how can i say", "what should i say") { return .respond }
+        if has("say it") { return .pronunciation }
         if has("grammar", "tense", "conjugat", "why is it") { return .grammar }
         if has("expression", "idiom", "saying", "phrase") { return .expression }
         if has("difference between") { return .word }

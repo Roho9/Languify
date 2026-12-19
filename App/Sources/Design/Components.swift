@@ -51,6 +51,7 @@ struct PhraseView: View {
     let transliteration: String
     let english: String
     var size: Size = .regular
+    var language: HeritageLanguage? = nil
     var onPlay: (() -> Void)?
 
     enum Size { case large, regular, compact }
@@ -59,7 +60,8 @@ struct PhraseView: View {
     @Environment(AppServices.self) private var services
 
     var body: some View {
-        let prefs = services.preferences.preferences
+        let current = language ?? services.preferences.language
+        let prefs = services.preferences.displayPreferences(for: current)
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
         return layout {
             VStack(alignment: .leading, spacing: 4) {
@@ -67,6 +69,8 @@ struct PhraseView: View {
                     Text(line.text)
                         .font(index == 0 ? primaryFont : secondaryFont)
                         .foregroundStyle(index == 0 ? .primary : .secondary)
+                        .frame(maxWidth: .infinity, alignment: line.rtl ? .trailing : .leading)
+                        .multilineTextAlignment(line.rtl ? .trailing : .leading)
                         .textSelection(.enabled)
                         .accessibilityLabel(line.accessibility)
                 }
@@ -85,11 +89,20 @@ struct PhraseView: View {
         }
     }
 
-    private struct Line { let text: String; let accessibility: String }
+    private struct Line {
+        let text: String
+        let accessibility: String
+        var rtl = false
+    }
 
     private func lines(_ prefs: UserPreferences) -> [Line] {
-        let native = prefs.showNativeScript && !nativeScript.isEmpty ? Line(text: nativeScript, accessibility: "\(nativeScript), in \(services.preferences.language.configuration.scriptName)") : nil
-        let translit = transliteration.isEmpty ? nil : Line(text: transliteration, accessibility: transliteration)
+        let config = prefs.language.configuration
+        let showOriginal = !nativeScript.isEmpty && (prefs.showNativeScript || transliteration.isEmpty || config.isLatinScript)
+        let native = showOriginal
+            ? Line(text: nativeScript, accessibility: config.isLatinScript ? nativeScript : "\(nativeScript), in \(config.scriptName)", rtl: config.isRightToLeft)
+            : nil
+        let redundant = showOriginal && (config.isLatinScript || nativeScript == transliteration)
+        let translit = transliteration.isEmpty || redundant ? nil : Line(text: transliteration, accessibility: transliteration)
         let eng = english.isEmpty ? nil : Line(text: english, accessibility: "Meaning: \(english)")
         let ordered: [Line?] = switch prefs.scriptDisplay {
         case .transliterationFirst: [translit, native, eng]

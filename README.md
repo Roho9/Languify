@@ -1,10 +1,20 @@
 # Languify
 
-Languify helps people who understand Tamil or Malayalam at home practise replying in the same language. The native iPhone app targets iOS 26.
+You understand the question at the dinner table. When it’s your turn, the answer comes out in English. Languify helps **receptive bilinguals** practise replying in a language they already understand. It runs on iPhone with iOS 26 or later.
 
-Try **Family replies** during setup or in Learn. Explore a word from a dinner-table question, build a reply and save the word for review. This path works offline, without a microphone, account or model server.
+The English interface offers the same offline practice in **French, Hindi, Malayalam, Mandarin Chinese, Modern Standard Arabic, Spanish and Tamil**. Each language has six family conversations and 21 starter words and phrases. See the [language guide](docs/MULTILINGUAL.md) for the varieties, writing systems and limits of this coverage.
 
-**Live Rewind** is a device-validation candidate. Start in the app with everyone’s agreement. A rolling window keeps 30, 60 or 120 seconds in memory. On a supported iPhone, ask about recent speech to transcribe it locally. Online explanations require a configured service and permission to share text. Stop clears the window. The start shortcut opens the app for confirmation. Siri timing, screen lock, AirPods routing and both languages still require iPhone trials.
+## Try a reply
+
+Pick a language during setup or open **Learn → Family replies**. For example, if you hear *¿Qué quieres tomar?*, explore *quieres* and try answering *Quiero agua, gracias.* Save the word with its context, put the reply together, then hide it and say it from memory. Mark where you needed help so Learn can bring you back to that conversation.
+
+This exercise works without a microphone, account, internet connection or speech model. An installed voice adds the option to listen first. Use the globe on **Home** or **Profile → Practice language** to switch. Goals, display choices, review queues and reply progress follow each language.
+
+## Live Rewind
+
+Start in the app with everyone’s agreement. Ask about a recent word, sentence or possible reply. Languify keeps the last 30, 60 or 120 seconds of audio in memory. Transcription requires a supported on-device speech model. Online explanations also require a configured service and permission to share text. Stop or switch languages to clear the window. The start shortcut opens the app for confirmation.
+
+**Device validation is pending.** Check speech availability, recognition, Siri, screen lock and AirPods routing on each target iPhone. Offline content coverage does not establish speech or AI quality. See [help](docs/SUPPORT.md) and the [device matrix](docs/DEVICE_VALIDATION.md).
 
 ## Run locally
 
@@ -13,7 +23,7 @@ xcodegen generate
 open Languify.xcodeproj
 ```
 
-Use Xcode 26 and an iOS 26 simulator. For real capture, use a supported, signed iPhone. See [setup](docs/SETUP.md) before enabling AI. Local Ollama is a development option. The distribution build defaults to guest use, disables sales and has no embedded production endpoint.
+Use Xcode 26 and an iOS 26 simulator. For real capture, run a signed build on a supported iPhone. See [setup](docs/SETUP.md) before enabling AI. Local Ollama is a development option. The distribution build defaults to guest use, disables sales and has no embedded production endpoint.
 
 ## Evidence and next steps
 

@@ -7,6 +7,7 @@ import SwiftUI
 struct OnboardingFlow: View {
     @Environment(AppServices.self) private var services
     @State private var step: Step = .welcome
+    @State private var choseLanguage = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -36,7 +37,7 @@ struct OnboardingFlow: View {
                 Group {
                     switch step {
                     case .welcome: WelcomeStep()
-                    case .language: LanguageStep(language: $prefs.preferences.language)
+                    case .language: LanguageStep(language: $prefs.preferences.language, choseLanguage: $choseLanguage)
                     case .abilities: AbilitiesStep(skills: $prefs.preferences.skills, rating: $prefs.preferences.selfRating)
                     case .goals: GoalsStep(goals: $prefs.preferences.goals)
                     case .display: DisplayStep(display: $prefs.preferences.scriptDisplay, showNative: $prefs.preferences.showNativeScript)
@@ -72,7 +73,7 @@ struct OnboardingFlow: View {
                 }
             }
             .primaryAction()
-            .disabled(step == .goals && services.preferences.preferences.goals.isEmpty)
+            .disabled((step == .language && !choseLanguage) || (step == .goals && services.preferences.preferences.goals.isEmpty))
             .accessibilityIdentifier("onboarding.continue")
         }
         .padding(.horizontal, DesignTokens.pageInset)
@@ -109,10 +110,10 @@ private struct WelcomeStep: View {
             StepHeader(
                 symbol: "bubble.left.and.text.bubble.right",
                 title: "Find your reply.",
-                subtitle: "You follow the conversation at home. When it’s your turn, the words come out in English. Practise your next reply in Tamil or Malayalam."
+                subtitle: "You understand what they’re saying. When it’s your turn, you reach for English. Practise answering in a language you already know by ear."
             )
             VStack(alignment: .leading, spacing: 20) {
-                Label("Start with a family conversation you can try offline.", systemImage: "bubble.left.and.bubble.right")
+                Label("Choose from seven languages and try a conversation offline.", systemImage: "bubble.left.and.bubble.right")
                 Label("Use Live Rewind with everyone’s permission to revisit a word you just heard.", systemImage: "waveform.badge.magnifyingglass")
                 Label("Save words in context and practise saying them out loud.", systemImage: "character.book.closed")
             }
@@ -135,41 +136,51 @@ private struct WelcomeLabel: LabelStyle {
 private struct LanguageStep: View {
     @State private var showExample = false
     @Binding var language: HeritageLanguage
+    @Binding var choseLanguage: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            StepHeader(symbol: "globe.asia.australia", title: "Which language did you grow up hearing?", subtitle: "You can change this later in Profile.")
-            ForEach(HeritageLanguage.allCases) { lang in
-                Button {
-                    language = lang
-                } label: {
-                    HStack {
-                        VStack(alignment: .leading) {
-                            Text(lang.displayName).font(.title3.weight(.semibold))
-                            Text(lang.configuration.nativeName).font(.title3)
+        VStack(alignment: .leading, spacing: 16) {
+            StepHeader(symbol: "globe", title: "What do you want to speak more often?", subtitle: "Pick a language you understand. Switch anytime and keep separate progress in each language.")
+            VStack(spacing: 0) {
+                ForEach(HeritageLanguage.menuOrder) { lang in
+                    let selected = choseLanguage && language == lang
+                    Button {
+                        language = lang
+                        choseLanguage = true
+                    } label: {
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(lang.displayName).font(.headline)
+                                Text(lang.configuration.nativeName).font(.body).foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 4)
+                            Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                                .font(.title2)
+                                .foregroundStyle(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
                         }
-                        Spacer()
-                        Image(systemName: language == lang ? "checkmark.circle.fill" : "circle")
-                            .font(.title2)
-                            .foregroundStyle(language == lang ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                        .background(selected ? Color.accentColor.opacity(0.1) : Color.clear)
+                        .contentShape(.rect)
                     }
-                    .padding(18)
-                    .background(.background.secondary, in: .rect(cornerRadius: 20))
-                    .contentShape(.rect)
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityIdentifier("language.\(lang.rawValue)")
+                    if lang != HeritageLanguage.menuOrder.last { Divider().padding(.leading, 16) }
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(language == lang ? .isSelected : [])
-                .accessibilityIdentifier("language.\(lang.rawValue)")
             }
-            Button {
-                showExample = true
-            } label: {
-                Label("Try a \(language.displayName) reply", systemImage: "text.bubble")
+            .background(.background.secondary, in: .rect(cornerRadius: 20))
+            .clipShape(.rect(cornerRadius: 20))
+            if choseLanguage {
+                Text(language.varietyNote).font(.subheadline).foregroundStyle(.secondary)
+                Button { showExample = true } label: {
+                    Label("Try a \(language.displayName) reply", systemImage: "text.bubble")
+                }
+                .secondaryAction()
+                .accessibilityIdentifier("onboarding.example")
+                Text("Try an exchange before continuing. No microphone or internet needed.")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
-            .secondaryAction()
-            .accessibilityIdentifier("onboarding.example")
-            Text("An optional dinner table example. No microphone or internet needed.")
-                .font(.footnote).foregroundStyle(.secondary)
         }
         .sheet(isPresented: $showExample) {
             NavigationStack {
@@ -185,7 +196,7 @@ private struct LanguageStep: View {
     }
 }
 
-private struct AbilitiesStep: View {
+struct AbilitiesStep: View {
     @Binding var skills: Set<SkillFocus>
     @Binding var rating: SelfRating
 
@@ -264,13 +275,12 @@ private struct DisplayStep: View {
     var body: some View {
         let config = services.preferences.language.configuration
         VStack(alignment: .leading, spacing: 20) {
-            StepHeader(symbol: "textformat", title: "How should words look?", subtitle: "Transliteration spells words in English letters so you can say them without reading \(config.scriptName).")
-            Picker("Show first", selection: $display) {
-                ForEach(ScriptDisplay.allCases) { Text($0.label).tag($0) }
-            }
-            .pickerStyle(.inline)
-            .labelsHidden()
-            Toggle("Show \(config.scriptName)", isOn: $showNative)
+            let language = services.preferences.language
+            StepHeader(symbol: "textformat", title: "How should words look?", subtitle: config.isLatinScript
+                ? "Choose whether to see the original \(language.displayName) spelling or its English meaning first."
+                : "\(language.readingLabel) uses Latin letters to help you speak before you can read \(config.scriptName).")
+            WordDisplayOptions(language: language, display: $display, showNative: $showNative)
+                .pickerStyle(.inline)
             Card {
                 Text("Preview").font(.caption).foregroundStyle(.secondary)
                 PhraseView(nativeScript: config.sampleGreetingNative, transliteration: config.sampleGreetingTransliteration, english: "hello")
@@ -427,7 +437,8 @@ struct ModelStatusRow: View {
                 ProgressView(value: progress).frame(width: 90)
             case .unsupported:
                 Text("Not supported on this device").foregroundStyle(.secondary)
-            case .failed:
+            case .failed(let message):
+                Text(message).font(.caption).foregroundStyle(.secondary)
                 Button("Retry") { Task { await services.speechModels.install(localeIdentifier: localeIdentifier) } }
             case .unknown:
                 Text("Checking availability…").foregroundStyle(.secondary)

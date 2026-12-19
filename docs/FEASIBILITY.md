@@ -2,6 +2,8 @@
 
 The table records prior feasibility work on 2026-10-21. Its platform and build details are historical. The current implementation differs, especially for Siri, recording consent and playback. No physical-device results were established by the 2026-12-15 code review.
 
+For current scope, see the [seven-language guide](MULTILINGUAL.md). Recheck primary recognition, optional English, matching voices and AirPods output on the intended iPhone for each language.
+
 ## Evidence gathered
 
 | Test | Result |

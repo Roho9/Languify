@@ -1,5 +1,7 @@
 # Benchmark methodology
 
+For the seven-language expansion see [speech recognition checks](../../Benchmarks/README.md). The Tamil protocol below describes the original pilot. Mock hypotheses check scoring and locale selection only.
+
 ## Labels used on every result
 
 | Label | Meaning |

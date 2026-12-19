@@ -88,7 +88,7 @@ struct WordDetailCard: View {
                 }
                 .buttonStyle(.bordered)
                 if !services.delivery.hasVoice(for: language) {
-                    Text("No \(language.displayName) voice on this iPhone; playback may be approximate.")
+                    Text("No \(language.displayName) voice on this iPhone. Playback is unavailable.")
                         .font(.caption2).foregroundStyle(.secondary)
                 }
             }

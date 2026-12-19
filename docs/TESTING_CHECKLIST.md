@@ -52,14 +52,20 @@ Device: ______ iOS: ______ AirPods: ______ Build: ______ Date: ______
 
 ## D. Speech models and languages
 
+Repeat D1–D10 for each row of the [language matrix](MULTILINGUAL.md). Use invented prompts and an empty test profile. Record locale, actual voice, route and app revision with each result.
+
 | # | Step | Expected | Result |
 |---|---|---|---|
-| D1 | Download ta-IN, ml-IN, en-IN models in onboarding | Record each installed, unavailable or unsupported locale. Missing primary model blocks capture | |
-| D2 | Malayalam family conversation, ask about a word | Plausible romanised transcript, correct explanation | |
-| D3 | Tamil-English code-switched sentence | English kept, Tamil expression explained | |
+| D1 | Select the primary locale in setup or Profile. Try the optional English model separately | Record each installed, unavailable or unsupported locale. Missing primary model blocks capture | |
+| D2 | Ask about a word in the dinner exchange | Record actual script, check word, reading, register and meaning | |
+| D3 | Add a familiar English word to a family question | English kept, target expression explained. Repeat without English model | |
 | D4 | Airplane mode, ask a question | Transcript shown, offline message, retry works when back online | |
-| D5 | Pronunciation practice on 5 saved words | Feedback reflects what was said | |
-| D6 | Malayalam pronunciation playback | Note whether an ml-IN voice exists | |
+| D5 | Pronunciation practice on 5 saved words | Compare recognized words with actual speech. Avoid treating recognition as a pronunciation grade | |
+| D6 | Play a saved expression with and without a matching voice | Correct language, or a clear unavailable message and no English fallback | |
+| D7 | Select How to reply. Disconnect headphones while hearing the English summary, at the transition and during the reply | Under Headphones only nothing moves to the speaker. Reconnect and confirm the route again. Stop cancels both stages | |
+| D8 | Switch during capture, download and a pending explanation, then switch back | No stale recording, result, queued voice, journal entry or resumed capture. Active model remains protected | |
+| D9 | Save a word, mark a reply, change reading order, switch and relaunch | Restore each profile. Review stays with the selected language. Export includes all. Clear history and confirm no reply checks or scores survive in any profile | |
+| D10 | Review with VoiceOver and accessibility text sizes. Try native, reading and English first | Check Arabic direction and punctuation, Hindi and Indic vowel signs, Mandarin tones, Spanish and French accents. One spelling for Latin languages | |
 
 ## E. Interruptions
 

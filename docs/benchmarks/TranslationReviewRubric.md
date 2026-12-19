@@ -6,7 +6,7 @@ For bilingual reviewers scoring the CSV sheets in `Results/Reviews/`. Each row i
 |---|---|---|
 | semantic_accuracy | 0 to 2 | 0 wrong meaning, 1 roughly right but misleading, 2 correct |
 | contextual_correctness | 0 to 2 | Does it explain what the speaker meant *in this conversation*? |
-| fluency | 0 to 2 | Native script and romanisation correct and natural; replies sound like real spoken Tamil/Malayalam |
+| fluency | 0 to 2 | Check spelling, reading and naturalness for the [declared variety](../MULTILINGUAL.md). Record the register and any difference from home speech. |
 | cultural_appropriateness | 0 to 2 | Register (formal/informal), respect forms, cultural notes accurate |
 | unsupported_claims | y / n | Did it state something the transcript does not support (invented words, speakers, details)? |
 | usefulness | 0 to 2 | Would this help a receptive bilingual understand and reply? |

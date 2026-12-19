@@ -72,7 +72,7 @@ struct DataManagementView: View {
                 }
                 if let exportError { Text(exportError).foregroundStyle(.orange) }
             } footer: {
-                Text("A JSON file with your words, review history, preferences and skill profile.")
+                Text("A JSON file with your words, review history, preferences, reply checks and skill profiles for all languages.")
             }
 
             Section {
@@ -80,7 +80,7 @@ struct DataManagementView: View {
                 Button("Delete all my data", role: .destructive) { confirmAll = true }
                     .disabled(services.account.isWorking || services.isDeleting)
             } footer: {
-                Text("Learning history resets reviews and progress but keeps your words. Deleting all data removes words, history, settings, your guest or Apple sign-in identity, and Languify's server-side usage records.")
+                Text("Deleting learning history resets reviews, reply checks and skill progress in every language. You keep your words, goals and self-ratings. Deleting all data removes words, history, settings, your guest or Apple sign-in identity, and Languify's server-side usage records.")
             }
 
             if let deletionMessage {
@@ -93,7 +93,7 @@ struct DataManagementView: View {
             Button("Delete history", role: .destructive) {
                 discardExport()
                 guard services.repository.deleteLearningHistory() else { return }
-                services.preferences.profile = .seeded(from: services.preferences.preferences.selfRating)
+                services.preferences.resetLearningHistory()
                 deletionMessage = "Learning history deleted."
             }
         }

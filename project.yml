@@ -45,7 +45,7 @@ targets:
         UIBackgroundModes: [audio, remote-notification]
         NSSupportsLiveActivities: true
         NSMicrophoneUsageDescription: "Start Live Rewind with everyone’s permission to keep up to two minutes in memory, or tap the microphone to practise speaking. Audio is never saved or uploaded."
-        NSSpeechRecognitionUsageDescription: "Languify transcribes recent speech on your iPhone to explain Tamil and Malayalam words."
+        NSSpeechRecognitionUsageDescription: "Languify transcribes recent speech on your iPhone so you can understand a phrase and practise a reply in your chosen language."
         LanguifyAPIBaseURL: "$(LANGUIFY_API_BASE_URL)"
         LanguifyProvider: "$(LANGUIFY_AI_PROVIDER)"
         LanguifyRetention: "$(LANGUIFY_AI_RETENTION)"

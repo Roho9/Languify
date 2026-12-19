@@ -1,4 +1,5 @@
 import Foundation
+import LanguifyKit
 
 // Usage: swift run -c release LanguifyBench <command> [--quick] [--impl name,...]
 let args = CommandLine.arguments.dropFirst()
@@ -17,21 +18,26 @@ do {
         let rest = Array(args.dropFirst())
         MemoryProbe.run(implementation: rest[0], seconds: Double(rest[1]) ?? 60)
     case "asr":
-        let rest = Array(args.dropFirst())
-        func value(_ flag: String) -> String? { rest.firstIndex(of: flag).flatMap { rest.indices.contains($0 + 1) ? rest[$0 + 1] : nil } }
-        let manifest = value("--manifest") ?? "BenchmarkData/Manifests/asr_tamil_synthetic_v1.json"
-        let locales = (value("--locales") ?? "ta-IN,en-IN").split(separator: ",").map(String.init)
-        try await ASRBench.run(manifestPath: manifest, locales: locales, parallel: !rest.contains("--sequential"), limit: value("--limit").flatMap(Int.init), inputMode: rest.contains("--vad") || rest.contains("--buffer") ? "buffer" : "file", vad: rest.contains("--vad"))
-    case "asr-profile":
-        let rest = Array(args.dropFirst())
-        try await ASRProfile.run(path: rest.first ?? "BenchmarkData/Audio/asr_tamil_synthetic_v1/ta-001_normal.wav", iterations: 21)
-    case "asr-variants":
-        let rest = Array(args.dropFirst())
-        try await ASRVariants.run(path: rest.first ?? "BenchmarkData/Audio/asr_tamil_synthetic_v1/ta-001_normal.wav", iterations: 11)
+        try await ASRBench.run(ASROptions(Array(args.dropFirst())))
+    case "asr-profile", "asr-variants":
+        let options = try ASROptions(Array(args.dropFirst()), singleClip: true)
+        let localeID = (options.language ?? .tamil).configuration.speechLocaleIdentifier
+        print("Speech locale \(localeID)")
+        if command == "asr-profile" {
+            try await ASRProfile.run(path: options.audioPath, localeID: localeID, iterations: 21)
+        } else {
+            try await ASRVariants.run(path: options.audioPath, localeID: localeID, iterations: 11)
+        }
     default:
-        print("Commands: buffer, memprobe, asr, asr-profile, asr-variants")
+        print("""
+        Commands: buffer, memprobe, asr, asr-profile, asr-variants
+        asr [--language CODE] [--manifest PATH] [--locales PRIMARY[,ENGLISH]] [--limit N] [--buffer] [--vad] [--sequential]
+        asr-profile | asr-variants [--language CODE] [PATH]
+        Without a path, --language uses the generated smoke set. No arguments uses the historical Tamil pilot.
+        Language codes: \(HeritageLanguage.allCases.map(\.rawValue).joined(separator: ", "))
+        """)
     }
 } catch {
-    print("Benchmark failed: \(error)")
+    print("Benchmark failed: \(error.localizedDescription)")
     exit(1)
 }

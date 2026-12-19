@@ -9,7 +9,7 @@ No learning outcome has been measured. Any claim about retention or speaking imp
 
 ## Design
 
-- Participants: receptive bilinguals of Tamil or Malayalam, 18+, informed consent, ethics review if run through a university. Target at least 30 per arm for retention (power for a 10 percentage-point difference is limited at this size; report it as a pilot).
+- Participants: receptive bilinguals of each [target language](../MULTILINGUAL.md), analyzed separately by language and prior speaking ability, 18+, informed consent, ethics review if run through a university. Target at least 30 per arm for retention (power for a 10 percentage-point difference is limited at this size; report it as a pilot).
 - Within-subject retention comparison: each participant's saved words are randomly split into FSRS and fixed-interval (1, 3, 7, 14 days) arms. Same number of reviews offered per arm.
 - Recall tests: immediate, 24 h, 7 days, 30 days. Prompt: hear the English meaning, say the word. Scored by two blind raters.
 - Speaking: the same 6 prompts (talking to parents, describing your day, ...) at baseline and week 4, recorded with consent, scored with the rubric below by two blind raters who do not know which recording is which week.

@@ -96,6 +96,20 @@ public struct LocalizedPhrase: Codable, Equatable, Sendable, Hashable {
     }
 }
 
+extension LocalizedPhrase {
+    /// Practice prompts and corrections must be usable before playback.
+    func validated(for language: HeritageLanguage) throws -> LocalizedPhrase {
+        let config = language.configuration
+        let native = nativeScript.trimmingCharacters(in: .whitespacesAndNewlines)
+        let reading = transliteration.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (native.isEmpty || config.isValidNativeForm(native)),
+              LanguageConfiguration.isValidReading(reading) else { throw APIError.invalidResponse }
+        let spelling = native.isEmpty ? reading : native
+        return LocalizedPhrase(nativeScript: config.isLatinScript ? spelling : native,
+                               transliteration: config.isLatinScript ? spelling : reading, english: english)
+    }
+}
+
 public struct HeardUtterance: Codable, Equatable, Sendable {
     public var nativeScript: String
     public var transliteration: String
@@ -219,6 +233,7 @@ public enum ExplanationValidationError: Error, Equatable, Sendable {
     case emptySummary
     case answeredWithoutContent
     case clarificationMissingOptions
+    case translationWithoutSpeech
 }
 
 /// Validates AI output before it is shown, spoken or saved.
@@ -239,9 +254,27 @@ public struct ExplanationValidator: Sendable {
     public struct Result: Sendable, Equatable {
         public var explanation: RewindExplanation
         public var warnings: [String]
+
+        /// Only a deliberate request for a reply can add a second spoken
+        /// phrase. A repaired or uncertain answer stays on the screen.
+        public func replyForPlayback(requestedKind: RewindQuestionKind) -> String? {
+            guard requestedKind == .respond, explanation.status == .answered,
+                  explanation.kind == .respond, warnings.isEmpty,
+                  explanation.uncertaintyNote?.isEmpty != false,
+                  let phrase = explanation.suggestedReplies.first,
+                  !phrase.nativeScript.isEmpty, phrase.nativeScript.count <= 200,
+                  !phrase.nativeScript.contains(where: { "/／⁄()（）[]".contains($0) }),
+                  !phrase.english.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            return phrase.nativeScript
+        }
     }
 
     public func validate(_ raw: RewindExplanation) throws -> Result {
+        if raw.status == .noRelevantSpeech,
+           !raw.alternatives.isEmpty || !raw.items.isEmpty || raw.heard != nil ||
+           !raw.suggestedReplies.isEmpty || raw.grammarNote?.isEmpty == false || raw.clarification != nil {
+            throw ExplanationValidationError.translationWithoutSpeech
+        }
         var e = raw
         var warnings: [String] = []
 
@@ -258,41 +291,59 @@ public struct ExplanationValidator: Sendable {
         }
 
         let config = language.configuration
-        func repairScript(_ text: inout String, field: String) {
-            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty && !config.containsNativeScript(trimmed) {
-                text = ""
+        func repair(_ native: inout String, _ reading: inout String, field: String) -> Bool {
+            native = native.trimmingCharacters(in: .whitespacesAndNewlines)
+            reading = reading.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !native.isEmpty && !config.isValidNativeForm(native) {
                 warnings.append("\(field) was not in \(config.scriptName)")
-            } else {
-                text = trimmed
+                native = ""
+                if config.isLatinScript { return false }
             }
+            if !reading.isEmpty && !LanguageConfiguration.isValidReading(reading) {
+                warnings.append("\(field) had an invalid reading")
+                return false
+            }
+            if config.isLatinScript {
+                if native.isEmpty { native = reading }
+                reading = native
+            }
+            return !reading.isEmpty || !native.isEmpty
         }
+
+        e.alternatives.removeAll { !LanguageConfiguration.isValidReading($0.transliteration) }
 
         e.items = e.items.compactMap { item in
             var item = item
-            item.transliteration = item.transliteration.trimmingCharacters(in: .whitespacesAndNewlines)
             item.englishMeaning = item.englishMeaning.trimmingCharacters(in: .whitespacesAndNewlines)
-            repairScript(&item.nativeScript, field: "Word script")
-            guard !item.transliteration.isEmpty || !item.nativeScript.isEmpty, !item.englishMeaning.isEmpty else {
+            guard repair(&item.nativeScript, &item.transliteration, field: "Word"),
+                  !item.englishMeaning.isEmpty else {
                 warnings.append("Dropped an incomplete vocabulary item")
                 return nil
             }
             if var example = item.example {
-                repairScript(&example.nativeScript, field: "Example script")
-                item.example = example.transliteration.isEmpty && example.english.isEmpty ? nil : example
+                item.example = repair(&example.nativeScript, &example.transliteration, field: "Example") ? example : nil
             }
             return item
         }
 
         if var heard = e.heard {
-            repairScript(&heard.nativeScript, field: "Sentence script")
-            e.heard = heard.transliteration.isEmpty && heard.englishNatural.isEmpty ? nil : heard
+            e.heard = repair(&heard.nativeScript, &heard.transliteration, field: "Sentence") ? heard : nil
         }
 
         e.suggestedReplies = e.suggestedReplies.compactMap { reply in
             var reply = reply
-            repairScript(&reply.nativeScript, field: "Reply script")
-            return reply.transliteration.isEmpty && reply.nativeScript.isEmpty ? nil : reply
+            guard repair(&reply.nativeScript, &reply.transliteration, field: "Reply"),
+                  !reply.english.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            // Use the same reading as offline practice for an exact match.
+            // Avoid guessing at the pronunciation of part of a sentence.
+            if language == .tamil || language == .malayalam || language == .hindi {
+                let matches = ReplyPractice.examples(in: language)
+                    .flatMap { [$0.question, $0.focus, $0.reply] }
+                    .filter { $0.nativeScript == reply.nativeScript }
+                let readings = Set(matches.map(\.transliteration))
+                if readings.count == 1, let reading = readings.first { reply.transliteration = reading }
+            }
+            return reply
         }
 
         switch e.status {
@@ -306,6 +357,9 @@ public struct ExplanationValidator: Sendable {
             }
             e.clarification = ClarificationPrompt(question: question, options: Array(options.prefix(4)))
         case .answered:
+            if e.kind == .respond && e.suggestedReplies.isEmpty {
+                throw ExplanationValidationError.answeredWithoutContent
+            }
             if e.items.isEmpty && e.heard == nil && e.suggestedReplies.isEmpty && (e.grammarNote ?? "").isEmpty {
                 throw ExplanationValidationError.answeredWithoutContent
             }
@@ -315,6 +369,14 @@ public struct ExplanationValidator: Sendable {
                !item.transliteration.isEmpty, e.uncertaintyNote?.isEmpty != false {
                 let summary = "\(item.transliteration) means \(item.englishMeaning)"
                 e.spokenSummary = String(summary.prefix(Self.maxSummaryCharacters))
+            }
+            // Keep English synthesis in English. The first suggestion is
+            // pronounced separately in its own voice when explicitly requested.
+            if e.kind == .respond, let reply = e.suggestedReplies.first, e.uncertaintyNote?.isEmpty != false {
+                let source = e.heard?.englishNatural.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let intro = source.isEmpty ? "" : "They said, “\(source)” "
+                let message = "\(intro)One way to reply means “\(reply.english)”"
+                if message.count <= Self.maxSummaryCharacters { e.spokenSummary = message }
             }
             e.clarification = nil
         case .uncertain, .noRelevantSpeech:

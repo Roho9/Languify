@@ -1,6 +1,6 @@
 # Languify distribution packet
 
-**Draft for founder review · 15 December 2026.** The proposed first release is a guest experience on iPhone running iOS 26 or later, with optional iCloud sync. The interface is in English. Tamil and Malayalam are learning languages. The Release configuration disables purchases and account linking. The hosted service also disables these routes when the App Store environment is Production.
+**Draft for founder review.** The original distribution packet dates to 15 December 2026. The proposed guest release targets iPhone running iOS 26 or later, with optional iCloud sync. The interface is in English. All seven practice languages have an offline curriculum. Speech model availability, voice playback and AI quality require separate checks for each language. The Release configuration disables purchases and account linking. The hosted service also disables these routes when the App Store environment is Production.
 
 Use the [release checklist](RELEASE_CHECKLIST.md) to decide whether a build can advance. This packet does not establish device validation, a signed archive, upload, review or approval.
 
@@ -9,26 +9,30 @@ Use the [release checklist](RELEASE_CHECKLIST.md) to decide whether a build can 
 | Field | Draft |
 |---|---|
 | Name | Languify |
-| Subtitle | Speak Tamil and Malayalam |
+| Subtitle | Practice family conversations |
 | Primary category | Education |
-| Keywords | family,heritage,bilingual,conversation,pronunciation,vocabulary,flashcards,phrases,practice |
-| Promotional text | Know what your family is saying but answer in English? Try a dinner-table question, build your reply, and save a word to practise tomorrow. |
+| Keywords | french,hindi,malayalam,mandarin,arabic,spanish,tamil,bilingual,heritage,vocabulary,flashcards |
+| Promotional text | Do you understand the question but answer in English? Try a family reply in one of seven languages, then say it again from memory. |
 
-Name and subtitle use 8 and 25 characters. Keywords use 91 UTF-8 bytes. Promotional text uses 139 characters. Recheck [Apple’s product page guidance](https://developer.apple.com/app-store/product-page/) and [version fields](https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information/) before entry.
+Recheck the final text and field lengths against [Apple’s product page guidance](https://developer.apple.com/app-store/product-page/) and [version fields](https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information/) before entry.
 
 ### Description
 
-When someone at home asks what you’d like for dinner, you might know exactly what they mean and still reach for English. Languify helps you practise the words you want to say back in Tamil or Malayalam.
+At dinner, someone asks “¿Qué quieres tomar?” You know what they mean. Now try saying “Quiero agua, gracias.”
 
-Start with a family question. See what a word means in that sentence, build a reply and try saying it out loud. Read in the original script or follow along in Latin letters.
+Languify helps you practice answering in a language you already understand. Choose French, Hindi, Malayalam, Mandarin Chinese, Modern Standard Arabic, Spanish or Tamil. Instructions and meanings are in English.
 
-Save useful words in your vocabulary journal. Add your own meanings, mark favourites and review them with flashcards and quizzes. Practise family replies offline, without a microphone or account.
+Start with an everyday question. See how a word fits the conversation, put together a reply, then hide it and say it your way. Mark any conversations you want to try again. You can use Family replies offline without an account or microphone.
+
+Follow along in the original script or use a reading in Latin letters where available. Mandarin examples include Simplified Chinese and Pinyin with tone marks. Arabic examples use Modern Standard Arabic, which may differ from the dialect you hear at home.
+
+Save useful words with their context. Add your own meanings, mark favorites and review with flashcards and quizzes. Switch languages whenever you like. Each language keeps its own practice goals and progress.
 
 ### Live Rewind paragraph
 
-Add this paragraph to the description only after both languages, participant notice, the production service and the published policy pass review. If any fail, hold the flagship launch for a scope decision.
+Add this paragraph only after verifying the supported device and language combinations, participant notice, production service and published policy. State any verified limits in the listing. If a check fails, hold the flagship launch for a scope decision.
 
-> With everyone’s agreement, start Live Rewind before a conversation and ask about a recent word or sentence. Your iPhone keeps up to two minutes of audio in memory and transcribes it on the device. Online explanations require your permission to share text with the AI service. Speech models must be available on your iPhone and may need a download. Recognition and explanations can make mistakes. You can pause or stop at any time.
+> With everyone’s agreement, start Live Rewind before a conversation and ask about a recent word, sentence or way to reply. Your iPhone keeps up to two minutes of audio in memory and transcribes it on the device. This requires an available speech model for your language and may require a download. Online explanations need your permission to share text with the AI service. Recognition and explanations can make mistakes. You can pause or stop at any time.
 
 ### Required founder inputs
 
@@ -38,30 +42,44 @@ Add this paragraph to the description only after both languages, participant not
 
 ## Screenshot plan
 
-Use [Apple’s screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/) at upload. The current iPhone medium Dynamic Island group accepts 1206 × 2622 portrait, suitable for iPhone 17 Pro. Use one to ten opaque PNG or JPEG files per required size. Inspect each image full-size and at store thumbnail size. Keep text, status and content authentic. Never use a family transcript, an account identifier, a device name or private notifications.
+Check [Apple’s screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/) for the required sizes and file formats at upload. Inspect each image full-size and at store thumbnail size. Keep text, status and content authentic. Never use a family transcript, account identifier, device name or private notifications.
 
-Run `scripts/test-ios.sh` on a Mac with the runtime installed. Choose a specific simulator with `DESTINATION_ID`. Look for attachment names in the exported `screens/manifest.json` under the results directory, or the CI artifact `ios-screenshots`. These are QA images with synthetic content, offline configuration and an in-memory journal. Recapture matching screens on the distribution build after verifying language, availability and rights.
+Run `scripts/test-ios.sh` on a Mac with the runtime installed. Choose a specific simulator with `DESTINATION_ID`. Look for attachment names in the exported `screens/manifest.json` under the results directory, or the CI artifact `ios-screenshots`. These are candidate filenames from test definitions. Confirm that the current run produced the images and inspect them. They use synthetic content, offline configuration and an in-memory journal. Recapture matching screens on the distribution build after verifying language, availability and rights.
 
 | Sequence | In-app story | Candidate evidence |
 |---|---|---|
-| 1 | Understand a Tamil dinner-table question | 31-tamil-explanation |
-| 2 | Put a reply together | 32-tamil-build or 33-tamil-reply |
-| 3 | See the Malayalam family exchange | 40-malayalam-explanation |
-| 4 | Save a word with its context | Recapture Vocabulary detail from the saved example |
-| 5 | Recall the word later | 24-flashcard-back or 41-starter-quiz |
-| 6 | Ask about a recent word | Capture a real, consenting iPhone run using the scripted phrase below |
+| 1 | Choose a familiar language | 02-language or a fresh capture of the seven choices |
+| 2 | Read a Mandarin question with Pinyin or an Arabic question with a Latin reading | 70-zh-question or 70-ar-question |
+| 3 | Understand an expression in context | 31-tamil-explanation or 40-malayalam-explanation |
+| 4 | Build a reply and compare it with an example | 32-tamil-build, 71-hi-reply, 71-es-reply or 71-fr-reply |
+| 5 | See a saved word and review it later | 35-saved-tamil-context, 24-flashcard-back or 41-starter-quiz |
+| 6 | Ask about a recent sentence | Capture a consenting iPhone run with an invented phrase below |
 
-For the flagship listing, lead with the verified Rewind result. Omit missing or misleading screenshots. The consent alert and idle screen alone cannot demonstrate recognition. Obtain bilingual review of all visible content before publishing. Check accessibility support on the distributed build before making store accessibility claims.
+For the flagship listing, lead with the verified Rewind result. Omit missing or misleading screenshots. The consent alert and idle screen alone cannot demonstrate recognition. Obtain speaker review of all visible languages before publishing. Check accessibility support on the distributed build before making store accessibility claims.
 
 ## Review notes for the verified guest build
 
-> No login, purchase or subscription is required. Select Tamil or Malayalam in setup. Leave microphone access and AI off for an offline walkthrough. Open Learn → Family replies, reveal the highlighted word, save it, build a reply and compare it with the example. Open Vocabulary to find the saved word and start a review.
+> No login, purchase or subscription is required. Choose a practice language during setup. Leave microphone access and AI off for an offline walkthrough. Open Learn → Family replies. Check a word’s meaning, save it, build an answer and compare it with the example. Hide the reply and mark “I needed a hint.” Return to Learn → Try again from memory. Open Vocabulary to find the word and Learn → Flashcards to review. Switch languages with the globe on Home to see separate progress.
 >
-> For Live Rewind, use a supported iPhone. Open Profile → Speech models and download the selected language model if needed. Choose Silent under Answers. In a quiet room alone, open Rewind → Start Listening, confirm that everyone present agrees and grant microphone access. Say “Unakku enna venum?” in Tamil or “Ninakku enthu venam?” in Malayalam. Tap That word. With AI off, inspect the on-device transcript. To test an explanation with this invented phrase, review the sharing notice and explicitly allow text processing. The explanation requires internet access.
+> For Live Rewind, use a supported iPhone. Open Profile → Speech models and download the selected language model if needed. Choose Silent under Answers. In a quiet room alone, open Rewind → Start Listening, confirm that everyone present agrees and grant microphone access. Say an invented sentence in the selected language. For Spanish, try “¿Qué quieres tomar?” Tap That sentence. With AI off, inspect the on-device transcript. To test an explanation with this invented phrase, review the sharing notice and explicitly allow text processing. The explanation requires internet access.
 >
-> The microphone supports a session the user starts and short speaking exercises. Background audio supports an active listening session when the user switches apps or locks the phone. Check the listening indicator, pause, resume and tap Stop. Stop clears the rolling window. Saved vocabulary remains until deleted. Profile → Privacy & consent controls text sharing. Profile → Your data offers export and deletion. The start shortcut opens the app for confirmation. All core controls are available in the app.
+> The microphone supports a session the user starts and optional short speaking exercises. Background audio supports an active listening session when the user switches apps or locks the phone. Check the listening indicator, pause, resume and tap Stop. Stop clears the rolling window. Saved vocabulary remains until deleted. Profile → Privacy & consent controls text sharing. Profile → Your data offers export and deletion. The start shortcut opens the app for confirmation. All core controls are available in the app.
 
-Before submission, verify this path on the uploaded build, including whether either locale needs special instructions. Add a short demonstration recorded with an invented phrase if hardware behavior needs explanation. Keep the approved backend healthy throughout review. If account requirements change, update notes and provide functioning review access via the [App Review fields](https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information/). Confirm recording, background use, disclosure and explicit third-party AI permission against [App Review Guidelines 2.5.4, 2.5.14, 5.1.1 and 5.1.2](https://developer.apple.com/app-store/review/guidelines/).
+### Questions for an invented speech test
+
+Use the first Family replies question as a repeatable input. Speak the original question, then compare the local transcript with what you said. Record the device, language and model availability for each run. These examples don’t establish speech accuracy or support for any particular device.
+
+| Practice language | Question | Reading where applicable |
+|---|---|---|
+| French | Tu veux boire quoi ? | — |
+| Hindi | तुम्हें क्या चाहिए? | Tumhein kya chaahiye? |
+| Malayalam | നിനക്ക് എന്ത് വേണം? | Ninakku enthu venam? |
+| Mandarin Chinese | 你想喝什么？ | Nǐ xiǎng hē shénme? |
+| Modern Standard Arabic | ماذا نشرب؟ | Mādhā nashrab? |
+| Spanish | ¿Qué quieres tomar? | — |
+| Tamil | உனக்கு என்ன வேணும்? | Unakku enna venum? |
+
+Before submission, verify this path on the uploaded build, including any instructions specific to a device or language. Add a short demonstration recorded with an invented phrase if hardware behavior needs explanation. Keep the approved backend healthy throughout review. If account requirements change, update notes and provide functioning review access via the [App Review fields](https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information/). Confirm recording, background use, disclosure and explicit third-party AI permission against [App Review Guidelines 2.5.4, 2.5.14, 5.1.1 and 5.1.2](https://developer.apple.com/app-store/review/guidelines/).
 
 ## App privacy and compliance worksheet
 
@@ -86,6 +104,6 @@ Use [Xcode distribution](https://developer.apple.com/documentation/xcode/distrib
 
 **What to test**
 
-> Try a family reply in each language you know. Save a word and review it after reopening the app. Try Live Rewind alone with a made-up sentence, then test pause, stop, an interruption and a headphone disconnect. Check whether the recording indicator and private answers match your choices. Test with AI off first. Stop immediately if audio is heard on an unexpected output. Please report the app build, iPhone model, iOS version, language, output route, steps and expected versus actual result. Do not send real conversations, audio, exports or screenshots containing personal information.
+> Try a family reply in each language you know. Save a word, mark a reply for another try, switch languages and return. Check the word and your progress after reopening the app. Flag unfamiliar regional wording, reading errors and clipped text. Try Live Rewind alone with a made-up sentence, then test pause, stop, an interruption and a headphone disconnect. Check whether the recording indicator and private answers match your choices. Test with AI off first. Stop immediately if audio is heard on an unexpected output. Please report the app build, iPhone model, iOS version, language, output route, steps and expected versus actual result. Do not send real conversations, audio, exports or screenshots containing personal information.
 
 Route feedback to a monitored founder-approved address. Triage unintended recording, text transmission, playback and data loss first. Preserve a sanitized reproduction with build and device identifiers, fix, and repeat the affected checks on the next candidate. If necessary, [stop testing a build](https://developer.apple.com/help/app-store-connect/test-a-beta-version/stop-testing-a-build/) after authorization. For production incidents, isolate unsafe service routes, protect users and data, restore a compatible known-good backend, and prepare an incremented corrective iOS build. Existing installs require a compatible service during recovery. Obtain founder approval for changes to availability and release timing.

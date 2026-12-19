@@ -13,7 +13,7 @@ enum TranscriptionError: Error, LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .localeUnsupported(let id): "On-device speech recognition doesn't support \(id) on this device."
-        case .modelNotInstalled(let id): "The \(id) speech model isn't downloaded yet. Open Settings \u{203A} Speech models."
+        case .modelNotInstalled(let id): "The \(id) speech model isn't downloaded yet. Open Profile \u{203A} Speech models."
         case .audioFormatUnavailable: "The speech model couldn't accept this audio format."
         case .failed(let detail): "Speech recognition failed (\(detail))."
         }

@@ -1,9 +1,10 @@
 # Workstream handoff
 
-Implementation branches were isolated in local Git clones from 61e1006. The integration branch is `codex/release-readiness`. Source of truth is the merged tree. Prioritize [open acceptance criteria](MASTER_PLAN.md) over historical progress notes.
+Implementation branches were isolated in local Git clones from 61e1006. The initial integration branch was `codex/release-readiness`. The seven-language expansion is on `codex/seven-languages`. Source of truth is the merged tree. Prioritize [open acceptance criteria](MASTER_PLAN.md) over historical progress notes.
 
 | Owner | Work and boundaries | Evidence |
 |---|---|---|
+| Multilingual integration | Separate work on client contracts and speech, offline lessons, backend prompts and phonetic matching. Integration covers iPhone UX, progress, speech delivery, deletion and tests. | 97e7f85, 33c9244, 11d04d8, 4fe3720, 475089a, 5d82559, d3e1250 and [review plan](MULTILINGUAL.md) |
 | Architecture and integration | Composition root, SwiftData, account, settings, network, integration, evidence | 5618412, f5c43ad, 03795cf, c741ae6 |
 | Audio and Apple platform specialist | AVFoundation, Speech, Rewind, Intents, Live Activity, widgets, audio tests | cb70219, b167849, e3daf55 |
 | Backend and language intelligence specialist | Fastify, provider adapters, Zod, retrieval, session and quota store, replay tests | 081b7b5, 253ce99 |

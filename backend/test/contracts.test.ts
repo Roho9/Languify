@@ -46,6 +46,13 @@ describe("shared input budget", () => {
     expect(prompt.match(/<\/user_context>/g)).toHaveLength(1);
     expect(prompt).toContain("&lt;/transcript&gt;");
   });
+  it("grounds replies in the heard utterance and leaves room to ask for clarification", () => {
+    const input = { ...request, kind: "respond" as const, question: "How should I respond?" };
+    expect(explainUserTurn(input)).toContain("fill heard and put exactly one reply in suggested_replies");
+    expect(explainUserTurn(input)).toContain("ask for clarification");
+    expect(explainUserTurn({ ...input, detail_level: "detailed" })).toContain("one to three replies");
+    expect(explainUserTurn(request)).not.toContain("suggested_replies");
+  });
 });
 
 describe("provider response constraints", () => {
@@ -61,6 +68,22 @@ describe("provider response constraints", () => {
     expect(checkExplanation({ ...answer, status: "needs_clarification", clarification: { question: "Which?", options: ["Paal", "paal "] } })).toBeTruthy();
     expect(Explanation.safeParse({ ...answer, spoken_summary: "X".repeat(421) }).success).toBe(false);
     expect(Explanation.safeParse({ ...answer, heard: { ...answer.heard, english_natural: "   " } }).success).toBe(false);
+  });
+  it("forbids translated alternatives when there is no relevant speech but keeps uncertain readings", () => {
+    const silent = Explanation.parse({ ...answer, status: "no_relevant_speech", heard: null, spoken_summary: "I heard no relevant speech." });
+    const alternatives = [{ transliteration: "shāy", english_meaning: "tea" }];
+    expect(checkExplanation(silent)).toBeNull();
+    expect(checkExplanation({ ...silent, alternatives })).toMatch(/absent speech/);
+    expect(checkExplanation({ ...silent, status: "uncertain", uncertainty_note: "I couldn't catch it.", alternatives })).toBeNull();
+  });
+  it("requires a usable reply only on answered respond requests", () => {
+    const respond = Explanation.parse({ ...answer, kind: "respond", spoken_summary: "They asked if you want tea.",
+      heard: { native_script: "هل تريد الشاي؟", transliteration: "hal turīd ash-shāy?", english_natural: "Would you like tea?", literal_gloss: null } });
+    expect(checkExplanation(respond)).toMatch(/without a suggested reply/);
+    const suggested_replies = [{ native_script: "نعم، شكرًا", transliteration: "naʿam, shukran", english: "Yes, thank you." }];
+    expect(checkExplanation({ ...respond, suggested_replies })).toBeNull();
+    expect(checkExplanation({ ...respond, status: "needs_clarification", clarification: { question: "Which drink?", options: ["Tea", "Coffee"] } })).toBeNull();
+    expect(checkExplanation({ ...respond, kind: "sentence" })).toBeNull();
   });
   it("rejects empty lessons and out-of-range tutor assessments", () => {
     expect(Lesson.safeParse({ title: "Practice", goal: "Speaking", steps: [] }).success).toBe(false);

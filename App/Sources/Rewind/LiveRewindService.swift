@@ -36,6 +36,7 @@ struct RewindAnswer: Identifiable, Equatable {
     let savedEntryIDs: [UUID]
     let warnings: [String]
     let latency: RewindLatency
+    var spokenReply: String? = nil
 }
 
 enum RewindOutcome: Equatable {
@@ -173,7 +174,7 @@ final class LiveRewindService {
         latestQuery = query
         latestOutcome = outcome
         if query.speakAnswer, case .answered(let answer) = outcome {
-            delivery.deliver(summary: answer.explanation.spokenSummary)
+            delivery.deliver(summary: answer.explanation.spokenSummary, reply: answer.spokenReply)
         } else if query.speakAnswer, case .needsClarification(let prompt, _) = outcome {
             delivery.deliver(summary: prompt.question)
         }
@@ -291,7 +292,8 @@ final class LiveRewindService {
             transcript: transcript,
             savedEntryIDs: saved,
             warnings: validated.warnings,
-            latency: latency
+            latency: latency,
+            spokenReply: transcript.primaryText.isEmpty || transcript.hasLowConfidence() ? nil : validated.replyForPlayback(requestedKind: query.kind)
         )
         recentAnswers.insert(answer, at: 0)
         if recentAnswers.count > 20 { recentAnswers.removeLast() }
@@ -302,7 +304,7 @@ final class LiveRewindService {
     /// parallel. English failing (e.g. model not yet installed) is tolerated.
     func transcribe(_ snapshot: AudioSnapshot, language: HeritageLanguage) async throws -> RewindTranscript {
         let heritageID = language.configuration.speechLocaleIdentifier
-        let englishID = LanguageConfiguration.companionEnglishLocaleIdentifier
+        let englishID = language.configuration.englishLocaleIdentifier
         let transcriber = self.transcriber
         async let primary = transcriber.transcribe(snapshot, localeIdentifier: heritageID)
         async let english: [TranscriptSegment]? = try? transcriber.transcribe(snapshot, localeIdentifier: englishID)

@@ -1,12 +1,7 @@
 import Foundation
 
-/// Compares what the recogniser heard against the target phrase.
-///
-/// This is intelligibility feedback, not phoneme-level assessment: no
-/// validated phoneme scorer exists for Tamil or Malayalam on Apple platforms.
-/// Because Apple's Tamil and Malayalam recognisers emit romanised text, both
-/// sides are compared as normalised romanisations, which tolerates the common
-/// spelling variants (ae/e, oo/u, th/t and so on).
+/// Compares the recogniser's text to the matching written form. These
+/// similarities describe recognition results and cannot assess phonemes.
 public struct PronunciationScorer: Sendable {
     public init() {}
 
@@ -40,23 +35,28 @@ public struct PronunciationScorer: Sendable {
         public let heardText: String
     }
 
-    public func score(target: String, heard: String) -> Result {
-        let targetWords = Self.words(target)
-        let heardWords = Self.words(heard)
-        guard !heardWords.isEmpty else {
+    public func score(
+        target: String, heard: String, language: HeritageLanguage = .tamil, nativeScript: String = ""
+    ) -> Result {
+        let config = language.configuration
+        let useNative = config.containsNativeScript(nativeScript) && config.containsNativeScript(heard)
+        let reference = useNative || target.isEmpty ? nativeScript : target
+        let targetWords = Self.words(reference, language: language)
+        let heardWords = Self.words(heard, language: language)
+        let normalizedTargets = targetWords.map { Self.normalize($0, language: language) }
+        let normalizedHeard = heardWords.map { Self.normalize($0, language: language) }
+        guard !normalizedHeard.joined().isEmpty else {
             return Result(similarity: 0, verdict: .nothingHeard, words: targetWords.map { WordResult(target: $0, heard: nil, matched: false) }, heardText: heard)
         }
-        let a = targetWords.map(Self.normalize).joined()
-        let b = heardWords.map(Self.normalize).joined()
-        let similarity = Self.similarity(a, b)
+        let similarity = Self.similarity(normalizedTargets.joined(), normalizedHeard.joined())
 
         // Greedy alignment: each target word takes the best unused heard word.
         var used = Set<Int>()
-        let words = targetWords.map { word -> WordResult in
-            let n = Self.normalize(word)
+        let words = targetWords.enumerated().map { index, word -> WordResult in
+            let n = normalizedTargets[index]
             var best: (Int, Double)?
-            for (i, h) in heardWords.enumerated() where !used.contains(i) {
-                let s = Self.similarity(n, Self.normalize(h))
+            for (i, h) in normalizedHeard.enumerated() where !used.contains(i) && !h.isEmpty {
+                let s = Self.similarity(n, h)
                 if s > (best?.1 ?? 0) { best = (i, s) }
             }
             if let best, best.1 >= 0.75 {
@@ -70,21 +70,34 @@ public struct PronunciationScorer: Sendable {
         return Result(similarity: similarity, verdict: verdict, words: words, heardText: heard)
     }
 
-    static func words(_ text: String) -> [String] {
-        text.split(whereSeparator: { !$0.isLetter && !$0.isNumber && $0 != "'" }).map(String.init)
+    static func words(_ text: String, language: HeritageLanguage) -> [String] {
+        // Keep comparison bounded even for a long pasted item or a dictation run.
+        var clean = String(text.prefix(512)).replacingOccurrences(of: "’", with: "'")
+        if language == .mandarin, language.configuration.containsNativeScript(clean) {
+            // Compare traditional recognition output with the simplified lesson text.
+            clean = clean.applyingTransform(StringTransform(rawValue: "Traditional-Simplified"), reverse: false) ?? clean
+        }
+        if language == .arabic {
+            // Optional short vowels and elongation vary between ASR and learner text.
+            clean.unicodeScalars.removeAll { (0x064B...0x0652).contains($0.value) || $0.value == 0x0640 }
+        }
+        return clean.split(whereSeparator: { !$0.isLetter && !$0.isNumber && $0 != "'" })
+            .filter { $0.contains { $0.isLetter || $0.isNumber } }.map(String.init)
     }
 
-    /// Folds romanisation variants to a canonical skeleton.
-    static func normalize(_ word: String) -> String {
-        var s = word.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en"))
-        s = s.filter(\.isLetter)
+    static func normalize(_ word: String, language: HeritageLanguage) -> String {
+        let clean = word.lowercased().precomposedStringWithCanonicalMapping.filter { $0.isLetter || $0.isNumber }
+        // These spelling variants apply only to Latin renderings of Tamil and
+        // Malayalam. Keep ñ, doubled letters, Pinyin tones and Indic vowel signs.
+        guard language == .tamil || language == .malayalam,
+              !language.configuration.containsNativeScript(clean) else { return clean }
+        var s = clean.folding(options: .diacriticInsensitive, locale: Locale(identifier: "en"))
         let rules: [(String, String)] = [
             ("zh", "l"), ("ae", "e"), ("ai", "e"), ("ee", "i"), ("oo", "u"), ("oa", "o"), ("aa", "a"),
             ("th", "t"), ("dh", "d"), ("kh", "k"), ("gh", "g"), ("ph", "p"), ("bh", "b"), ("sh", "s"), ("ch", "c"),
             ("w", "v"), ("y", "i"),
         ]
         for (from, to) in rules { s = s.replacingOccurrences(of: from, with: to) }
-        // Collapse doubled consonants and vowels (kk -> k, nn -> n).
         var collapsed = ""
         for ch in s where collapsed.last != ch { collapsed.append(ch) }
         return collapsed
@@ -117,7 +130,14 @@ public struct PronunciationScorer: Sendable {
 public enum VocabularyKey {
     public static func make(language: HeritageLanguage, nativeScript: String, transliteration: String) -> String {
         let native = nativeScript.trimmingCharacters(in: .whitespacesAndNewlines)
+        if language.configuration.isLatinScript {
+            let spelling = native.isEmpty ? transliteration : native
+            let key = spelling.lowercased().precomposedStringWithCanonicalMapping
+                .replacingOccurrences(of: "’", with: "'")
+                .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            return "\(language.rawValue):n:\(key)"
+        }
         if !native.isEmpty { return "\(language.rawValue):n:\(native)" }
-        return "\(language.rawValue):t:\(PronunciationScorer.normalize(transliteration))"
+        return "\(language.rawValue):t:\(PronunciationScorer.normalize(transliteration, language: language))"
     }
 }

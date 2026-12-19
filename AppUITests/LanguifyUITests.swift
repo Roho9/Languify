@@ -41,7 +41,7 @@ final class LanguifyUITests: XCTestCase {
     func testOnboardingWithoutAccount() {
         snapshot("01-welcome")
         tapContinue()
-        app.buttons["language.ml"].tap()
+        tapVisible("language.ml")
         snapshot("02-language")
         tapContinue() // abilities
         snapshot("03-abilities")
@@ -102,7 +102,7 @@ final class LanguifyUITests: XCTestCase {
 
     func testTamilOfflineOnboardingToReview() {
         tapContinue()
-        app.buttons["language.ta"].tap()
+        tapVisible("language.ta")
         tapVisible("onboarding.example")
         let explain = app.buttons["reply.explain"]
         XCTAssertTrue(explain.waitForExistence(timeout: 3))
@@ -185,7 +185,7 @@ final class LanguifyUITests: XCTestCase {
         app.tabBars.buttons["Vocabulary"].tap()
         snapshot("20-vocab-empty")
         app.buttons["Add a word yourself"].tap()
-        let translit = app.textFields["Transliteration (e.g. madi)"]
+        let translit = app.textFields["vocabulary.reading"]
         XCTAssertTrue(translit.waitForExistence(timeout: 3))
         translit.tap()
         translit.typeText("madi")
@@ -216,8 +216,8 @@ final class LanguifyUITests: XCTestCase {
         completeOnboarding()
         app.tabBars.buttons["Vocabulary"].tap()
         app.buttons["Add a word yourself"].tap()
-        app.textFields["Transliteration (e.g. madi)"].tap()
-        app.textFields["Transliteration (e.g. madi)"].typeText("vellam")
+        app.textFields["vocabulary.reading"].tap()
+        app.textFields["vocabulary.reading"].typeText("vellam")
         app.textFields["English meaning"].tap()
         app.textFields["English meaning"].typeText("water")
         app.buttons["Save"].tap()
@@ -230,12 +230,50 @@ final class LanguifyUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["No words yet"].waitForExistence(timeout: 3))
     }
 
+    func testMandarinReply() { practiseReply("zh", focus: "xiǎng") }
+    func testHindiReply() { practiseReply("hi", focus: "chaahiye") }
+    func testSpanishReply() { practiseReply("es", focus: "quieres") }
+    func testArabicReply() { practiseReply("ar", focus: "nashrab") }
+    func testFrenchReply() { practiseReply("fr", focus: "veux") }
+
+    private func practiseReply(_ code: String, focus: String) {
+        tapContinue()
+        XCTAssertTrue(app.buttons["language.ta"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["onboarding.continue"].isEnabled)
+        tapVisible("language." + code)
+        tapVisible("onboarding.example")
+        let explain = app.buttons["reply.explain"]
+        reveal(explain)
+        XCTAssertTrue(explain.label.contains(focus))
+        snapshot("70-" + code + "-question")
+        explain.tap()
+        tapVisible("reply.save")
+        XCTAssertTrue(app.descendants(matching: .any)["reply.saved"].waitForExistence(timeout: 4))
+        tapVisible("reply.compare")
+        reveal(app.staticTexts["reply.result"])
+        snapshot("71-" + code + "-reply")
+        tapVisible("reply.hide")
+        tapVisible("reply.hint")
+        XCTAssertTrue(app.descendants(matching: .any)["reply.confidence"].waitForExistence(timeout: 5))
+        app.buttons["onboarding.example.done"].tap()
+        for _ in 0..<7 { tapContinue() }
+        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 6))
+        app.tabBars.buttons["Learn"].tap()
+        tapVisible("learn.retry")
+        XCTAssertTrue(app.buttons["reply.explain"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["reply.explain"].label.contains(focus))
+        app.tabBars.buttons["Vocabulary"].tap()
+        XCTAssertTrue(app.staticTexts[focus].waitForExistence(timeout: 5))
+        app.tabBars.buttons["Rewind"].tap()
+        XCTAssertTrue(app.buttons["rewind.start"].waitForExistence(timeout: 4))
+    }
+
     // MARK: Helpers
 
     private func reveal(_ element: XCUIElement) {
         XCTAssertTrue(element.waitForExistence(timeout: 4))
-        for _ in 0..<6 where !element.isHittable {
-            let above = element.frame.midY < app.frame.midY
+        for _ in 0..<10 where !element.isHittable {
+            let above = !element.frame.isEmpty && element.frame.midY < app.frame.midY
             if above { app.swipeDown(velocity: .slow) } else { app.swipeUp(velocity: .slow) }
         }
         XCTAssertTrue(element.isHittable)
@@ -254,8 +292,9 @@ final class LanguifyUITests: XCTestCase {
     }
 
     private func completeOnboarding() {
-        for _ in 0..<7 { tapContinue() }
         tapContinue()
+        tapVisible("language.ml")
+        for _ in 0..<7 { tapContinue() }
         XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 5))
     }
 

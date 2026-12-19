@@ -28,7 +28,9 @@ swift run -c release LanguifyBench memprobe        # memory, one fresh process p
 
 Run `buffer` three times to see run-to-run variation.
 
-## 3. Tamil speech recognition
+## 3. Speech recognition
+
+Use the [seven-language harness](../../Benchmarks/README.md) for new work. The following procedure reproduces the original Tamil pilot.
 
 ```bash
 python3 -I Benchmarks/scripts/make_asr_dataset.py        # 560 synthetic clips (about 1.5 min)
