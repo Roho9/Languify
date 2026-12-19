@@ -4,7 +4,7 @@ import Foundation
 
 /// Lock Screen content is limited to session status and controls. Never pass
 /// transcripts, answers or clarification text into ActivityKit.
-struct ListeningActivityAttributes: ActivityAttributes {
+nonisolated struct ListeningActivityAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
         var status: Status
         var rewindSeconds: Int

@@ -1,6 +1,6 @@
 # Languify release status · 15 December 2026
 
-**Engineering candidate on `codex/release-readiness`. Public launch remains blocked.** This branch keeps the offline learning experience available when speech models, credentials or a trusted service are unavailable. The first distribution configuration is guest-only with optional iCloud. Account linking and purchases remain disabled. No public AI endpoint, price or release date has been selected.
+**Public launch remains blocked.** Languify keeps the offline learning experience available when speech models, credentials or a trusted service are unavailable. The first distribution configuration is guest-only with optional iCloud. Account linking and purchases remain disabled. No public AI endpoint, price or release date has been selected.
 
 ## What changed
 
@@ -33,7 +33,9 @@ The [first hosted run](https://github.com/Roho9/Languify/actions/runs/4960621659
 
 Review of 32 synthetic screenshots revealed that the simulator ignored a requested appearance change. Both images labeled dark were light. It also exposed a duplicate word on the flashcard back and a premature Download button before model availability was known. The follow-up uses a Debug-only appearance selection and verifies the actual screenshot luminance. It removes the duplicate line, checks speech assets before offering a download, adjusts unscored practice instructions and includes goals and saved-context screenshots. A subsequent review also identified stale Quick Check questions when changing languages. Changing language now resets the Learn navigation stack and stops prior playback. Confirm the behavior on hardware in G4. Check the [branch runs](https://github.com/Roho9/Languify/actions/workflows/ci.yml?query=branch%3Acodex%2Frelease-readiness) for post-merge builds and the ios-screenshots artifact.
 
-The initial local `xcodebuild test` attempt stopped during nested package sandboxing. CoreSimulator and CoreDevice were unavailable. After an Xcode update, local command-line tools also requested license acceptance. No agreement was accepted. Use hosted CI as the build evidence.
+[PR 2](https://github.com/Roho9/Languify/pull/2) merged at `81b13e3` and [all three main jobs](https://github.com/Roho9/Languify/actions/runs/49716471040) passed. On Xcode 27.3, Swift 6.4.4 rejected ActivityKit updates and endings because the build inferred main actor isolation on the shared attributes. Marking `ListeningActivityAttributes` nonisolated keeps the value type usable across actors. The session controller remains on the main actor.
+
+With that fix, the Swift compiler emitted Debug modules for LanguifyKit, the app, the widget and app tests and type-checked the UI tests against the arm64 iPhoneOS and iPhoneSimulator 27.3 SDKs. All 16 source privacy checks passed. Local `xcodebuild` stopped at nested package sandboxing. Hosted CI covers the full project build. Signing, model availability, capture and AirPods routing still require a physical iPhone.
 
 ## Performance evidence
 
