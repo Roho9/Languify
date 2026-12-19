@@ -3,10 +3,13 @@ import { z } from "zod";
 // Wire contracts shared with the iOS app (LanguifyKit). Keys are snake_case
 // because the app encodes with `.convertToSnakeCase`.
 
-export const Language = z.enum(["ta", "ml"]);
+export const Language = z.enum(["ta", "ml", "zh", "hi", "es", "ar", "fr"]);
 export type Language = z.infer<typeof Language>;
 
-export const LANGUAGE_NAMES: Record<Language, string> = { ta: "Tamil", ml: "Malayalam" };
+export const LANGUAGE_NAMES: Record<Language, string> = {
+  ta: "Tamil", ml: "Malayalam", zh: "Mandarin Chinese", hi: "Hindi",
+  es: "Spanish", ar: "Modern Standard Arabic", fr: "French",
+};
 
 export const QuestionKind = z.enum(["auto", "word", "sentence", "expression", "gist", "respond", "grammar", "pronunciation"]);
 
