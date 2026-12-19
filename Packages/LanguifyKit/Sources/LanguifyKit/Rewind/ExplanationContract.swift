@@ -96,6 +96,20 @@ public struct LocalizedPhrase: Codable, Equatable, Sendable, Hashable {
     }
 }
 
+extension LocalizedPhrase {
+    /// Practice prompts and corrections must be usable before playback.
+    func validated(for language: HeritageLanguage) throws -> LocalizedPhrase {
+        let config = language.configuration
+        let native = nativeScript.trimmingCharacters(in: .whitespacesAndNewlines)
+        let reading = transliteration.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (native.isEmpty || config.isValidNativeForm(native)),
+              LanguageConfiguration.isValidReading(reading) else { throw APIError.invalidResponse }
+        let spelling = native.isEmpty ? reading : native
+        return LocalizedPhrase(nativeScript: config.isLatinScript ? spelling : native,
+                               transliteration: config.isLatinScript ? spelling : reading, english: english)
+    }
+}
+
 public struct HeardUtterance: Codable, Equatable, Sendable {
     public var nativeScript: String
     public var transliteration: String
@@ -258,41 +272,48 @@ public struct ExplanationValidator: Sendable {
         }
 
         let config = language.configuration
-        func repairScript(_ text: inout String, field: String) {
-            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty && !config.containsNativeScript(trimmed) {
-                text = ""
+        func repair(_ native: inout String, _ reading: inout String, field: String) -> Bool {
+            native = native.trimmingCharacters(in: .whitespacesAndNewlines)
+            reading = reading.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !native.isEmpty && !config.isValidNativeForm(native) {
                 warnings.append("\(field) was not in \(config.scriptName)")
-            } else {
-                text = trimmed
+                native = ""
+                if config.isLatinScript { return false }
             }
+            if !reading.isEmpty && !LanguageConfiguration.isValidReading(reading) {
+                warnings.append("\(field) had an invalid reading")
+                return false
+            }
+            if config.isLatinScript {
+                if native.isEmpty { native = reading }
+                reading = native
+            }
+            return !reading.isEmpty || !native.isEmpty
         }
+
+        e.alternatives.removeAll { !LanguageConfiguration.isValidReading($0.transliteration) }
 
         e.items = e.items.compactMap { item in
             var item = item
-            item.transliteration = item.transliteration.trimmingCharacters(in: .whitespacesAndNewlines)
             item.englishMeaning = item.englishMeaning.trimmingCharacters(in: .whitespacesAndNewlines)
-            repairScript(&item.nativeScript, field: "Word script")
-            guard !item.transliteration.isEmpty || !item.nativeScript.isEmpty, !item.englishMeaning.isEmpty else {
+            guard repair(&item.nativeScript, &item.transliteration, field: "Word"),
+                  !item.englishMeaning.isEmpty else {
                 warnings.append("Dropped an incomplete vocabulary item")
                 return nil
             }
             if var example = item.example {
-                repairScript(&example.nativeScript, field: "Example script")
-                item.example = example.transliteration.isEmpty && example.english.isEmpty ? nil : example
+                item.example = repair(&example.nativeScript, &example.transliteration, field: "Example") ? example : nil
             }
             return item
         }
 
         if var heard = e.heard {
-            repairScript(&heard.nativeScript, field: "Sentence script")
-            e.heard = heard.transliteration.isEmpty && heard.englishNatural.isEmpty ? nil : heard
+            e.heard = repair(&heard.nativeScript, &heard.transliteration, field: "Sentence") ? heard : nil
         }
 
         e.suggestedReplies = e.suggestedReplies.compactMap { reply in
             var reply = reply
-            repairScript(&reply.nativeScript, field: "Reply script")
-            return reply.transliteration.isEmpty && reply.nativeScript.isEmpty ? nil : reply
+            return repair(&reply.nativeScript, &reply.transliteration, field: "Reply") ? reply : nil
         }
 
         switch e.status {

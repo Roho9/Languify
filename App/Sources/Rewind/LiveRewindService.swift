@@ -302,7 +302,7 @@ final class LiveRewindService {
     /// parallel. English failing (e.g. model not yet installed) is tolerated.
     func transcribe(_ snapshot: AudioSnapshot, language: HeritageLanguage) async throws -> RewindTranscript {
         let heritageID = language.configuration.speechLocaleIdentifier
-        let englishID = LanguageConfiguration.companionEnglishLocaleIdentifier
+        let englishID = language.configuration.englishLocaleIdentifier
         let transcriber = self.transcriber
         async let primary = transcriber.transcribe(snapshot, localeIdentifier: heritageID)
         async let english: [TranscriptSegment]? = try? transcriber.transcribe(snapshot, localeIdentifier: englishID)
