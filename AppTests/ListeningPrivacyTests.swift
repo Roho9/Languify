@@ -88,3 +88,59 @@ struct ListeningPrivacyTests {
         #expect(changed != prefs.privacyRevision)
     }
 }
+
+@MainActor
+struct SpeechReadinessTests {
+    @Test func staleProbeCannotOverwriteFreshAvailability() async {
+        let firstStarted = AsyncStream<Void>.makeStream()
+        let release = AsyncStream<Void>.makeStream()
+        var calls = 0
+        let models = SpeechModelManager(loadState: { id in
+            guard id == "fr-FR" else { return .unsupported }
+            calls += 1
+            guard calls == 1 else { return .notInstalled }
+            firstStarted.continuation.finish()
+            for await _ in release.stream {}
+            return .installed
+        }, loadReservations: { [] })
+        let older = Task {
+            defer { firstStarted.continuation.finish() }
+            await models.refresh(for: .french)
+        }
+        for await _ in firstStarted.stream {}
+        await models.refresh(for: .french)
+        release.continuation.finish()
+        await older.value
+        #expect(calls == 2)
+        #expect(models.state(for: "fr-FR") == .notInstalled)
+        #expect(!models.isReady(for: .french))
+    }
+
+    @Test(arguments: HeritageLanguage.allCases)
+    func primaryAndEnglishProbesOverlap(language: HeritageLanguage) async {
+        let first = AsyncStream<Void>.makeStream()
+        // A regression to sequential probes fails the assertion instead of hanging.
+        let timeout = Task {
+            try await Task.sleep(for: .seconds(3))
+            first.continuation.finish()
+        }
+        defer { timeout.cancel() }
+        var probes: [String] = []
+        var overlapped = false
+        let models = SpeechModelManager(loadState: { id in
+            probes.append(id)
+            if probes.count == 1 {
+                for await _ in first.stream {}
+                overlapped = probes.count == 2
+            } else {
+                first.continuation.finish()
+            }
+            return id == language.configuration.speechLocaleIdentifier ? .installed : .unsupported
+        }, loadReservations: { [] })
+        await models.refresh(for: language)
+        #expect(overlapped)
+        #expect(probes.sorted() == models.requiredLocales(for: language).sorted())
+        #expect(models.isReady(for: language))
+        #expect(models.state(for: language.configuration.englishLocaleIdentifier) == .unsupported)
+    }
+}

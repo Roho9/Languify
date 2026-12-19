@@ -215,16 +215,19 @@ public final class LanguifyAPIClient: Sendable {
 
     public init(baseURL: URL?, session: URLSession? = nil, tokens: AuthTokenProviding?) {
         self.baseURL = baseURL
-        if let session {
-            self.session = session
-        } else {
-            let config = URLSessionConfiguration.ephemeral
-            config.urlCache = nil
-            config.httpCookieStorage = nil
-            config.urlCredentialStorage = nil
-            self.session = URLSession(configuration: config)
-        }
+        self.session = session ?? Self.makePrivateSession()
         self.tokens = tokens
+    }
+
+    /// One transport per backend, including install registration. Reusing
+    /// its connections must never reuse stored headers, credentials or text.
+    public static func makePrivateSession() -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.httpCookieStorage = nil
+        config.urlCredentialStorage = nil
+        config.httpShouldSetCookies = false
+        return URLSession(configuration: config)
     }
 
     public static func makeEncoder() -> JSONEncoder {

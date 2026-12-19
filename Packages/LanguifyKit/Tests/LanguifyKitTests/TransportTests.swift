@@ -53,6 +53,17 @@ struct TransportTests {
         return LanguifyAPIClient(baseURL: URL(string: "https://\(status).\(fixture).invalid"), session: URLSession(configuration: config), tokens: tokens)
     }
 
+    @Test func privateSessionDoesNotStoreRequestOrIdentityData() {
+        let session = LanguifyAPIClient.makePrivateSession()
+        defer { session.invalidateAndCancel() }
+        let config = session.configuration
+        #expect(config.urlCache == nil)
+        #expect(config.httpCookieStorage == nil)
+        #expect(config.urlCredentialStorage == nil)
+        #expect(!config.httpShouldSetCookies)
+        #expect(config.httpAdditionalHeaders == nil)
+    }
+
     @Test func deletionCannotFallBackToAnotherIdentity() async {
         let tokens = TokenProbe()
         await #expect(throws: APIError.unauthorized) { try await api(tokens).deleteAccount(using: "original") }

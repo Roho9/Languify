@@ -15,9 +15,9 @@ actor SessionTokenProvider: AuthTokenProviding {
         static let userToken = "user-token"
     }
 
-    init(keychain: KeychainStore? = nil, baseURL: URL?) {
+    init(keychain: KeychainStore? = nil, baseURL: URL?, session: URLSession? = nil) {
         self.keychain = keychain ?? KeychainStore(service: Self.service(for: baseURL))
-        self.registrar = LanguifyAPIClient(baseURL: baseURL, tokens: nil)
+        self.registrar = LanguifyAPIClient(baseURL: baseURL, session: session, tokens: nil)
     }
 
     static func service(for url: URL?) -> String {

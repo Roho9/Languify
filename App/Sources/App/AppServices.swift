@@ -34,8 +34,9 @@ final class AppServices {
     init(inMemoryStore: Bool = false, defaults: UserDefaults = .standard, transcriber: SpeechTranscribing = OnDeviceTranscriber()) throws {
         let preferences = PreferencesStore(defaults: defaults)
         let audioSession = AudioSessionController()
-        let tokens = SessionTokenProvider(baseURL: AppConfiguration.apiBaseURL)
-        let api = LanguifyAPIClient(baseURL: AppConfiguration.apiBaseURL, tokens: tokens)
+        let session = LanguifyAPIClient.makePrivateSession()
+        let tokens = SessionTokenProvider(baseURL: AppConfiguration.apiBaseURL, session: session)
+        let api = LanguifyAPIClient(baseURL: AppConfiguration.apiBaseURL, session: session, tokens: tokens)
         self.defaults = defaults
         let (container, cloud) = try LanguifySchema.open(syncWithICloud: defaults.bool(forKey: SyncSettings.key), inMemory: inMemoryStore)
         let speechModels = SpeechModelManager()

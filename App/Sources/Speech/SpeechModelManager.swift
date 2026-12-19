@@ -25,6 +25,14 @@ final class SpeechModelManager {
     private var releasing: Set<Locale> = []
     private var reservationRevision = 0
     private var refreshRevision: [String: Int] = [:]
+    private let loadState: (String) async -> ModelState
+    private let loadReservations: () async -> [Locale]
+
+    init(loadState: @escaping (String) async -> ModelState = SpeechModelManager.currentState,
+         loadReservations: @escaping () async -> [Locale] = { await AssetInventory.reservedLocales }) {
+        self.loadState = loadState
+        self.loadReservations = loadReservations
+    }
 
     func releasableLocales(keeping language: HeritageLanguage) -> [Locale] {
         language.configuration.releasableSpeechLocales(reservations, installing: installing)
@@ -51,7 +59,7 @@ final class SpeechModelManager {
     private func refreshReservations() async {
         reservationRevision += 1
         let revision = reservationRevision
-        let current = await AssetInventory.reservedLocales
+        let current = await loadReservations()
         guard revision == reservationRevision else { return }
         reservations = current
     }
@@ -69,14 +77,21 @@ final class SpeechModelManager {
     }
 
     func refresh(for language: HeritageLanguage) async {
-        for id in requiredLocales(for: language) {
-            guard !installing.contains(id) else { continue }
-            refreshRevision[id, default: 0] += 1
-            let revision = refreshRevision[id]
-            let status = await Self.currentState(id)
-            if revision == refreshRevision[id] { states[id] = status }
-        }
+        // Check installed assets before recording. The two read-only probes
+        // and the reservation inventory are independent. Downloads stay serial.
+        let config = language.configuration
+        async let primary: Void = refreshState(config.speechLocaleIdentifier)
+        async let english: Void = refreshState(config.englishLocaleIdentifier)
         await refreshReservations()
+        _ = await (primary, english)
+    }
+
+    private func refreshState(_ id: String) async {
+        guard !installing.contains(id) else { return }
+        refreshRevision[id, default: 0] += 1
+        let revision = refreshRevision[id]
+        let status = await loadState(id)
+        if revision == refreshRevision[id] { states[id] = status }
     }
 
     /// Downloads any missing models for `language`, reporting progress.
@@ -99,7 +114,7 @@ final class SpeechModelManager {
             _ = try await AssetInventory.reserve(locale: locale)
             await refreshReservations()
             guard let request = try await AssetInventory.assetInstallationRequest(supporting: [module]) else {
-                states[id] = await Self.currentState(id)
+                states[id] = await loadState(id)
                 return
             }
             states[id] = .downloading(0)
@@ -115,7 +130,7 @@ final class SpeechModelManager {
                 throw error
             }
             poll.cancel()
-            states[id] = await Self.currentState(id)
+            states[id] = await loadState(id)
         } catch {
             await refreshReservations()
             let full = reservations.count >= AssetInventory.maximumReservedLocales
