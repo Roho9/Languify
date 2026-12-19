@@ -11,6 +11,8 @@ Set `AI_PROVIDER`:
 | `ollama` (default) | Any Ollama model, default `gemma3:27b` | Local hardware and energy | Text goes to configured Ollama host |
 | `claude` | `claude-opus-5-5` (configurable) | Paid per token | Text goes to Anthropic's API |
 
+The service and app share `ta`, `ml`, `zh`, `hi`, `es`, `ar` and `fr`. Deploy server support before connecting new clients. Each transcript must match the requested language. Phonetic candidates are computed locally on the server, including Mandarin Pinyin. Text and audio never go to a separate transliteration service. The [language guide](MULTILINGUAL.md) describes regional choices and script checks.
+
 Both providers implement `LanguageAI` and use structured responses, semantic checks and language-specific validation. See [AI evaluation](AI_PROVIDERS.md). Deployment must match the processor disclosed in the iOS build.
 
 Ollama setup:

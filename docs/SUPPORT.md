@@ -42,7 +42,7 @@ Tell everyone what the app listens to, which text you plan to share and what the
 3. Say a made-up sentence, such as the first question in Family replies. Tap **That sentence** shortly afterward. With AI off, check what the phone transcribed. The moving window holds 30, 60 or 120 seconds. Check listening status after calls and interruptions.
 4. **Pause** suspends new capture. **Stop** clears the window. **Stop and suggest words** is a separate option that shares text from the final window when enabled.
 
-**Using AirPods?** After the silent test, select **Headphones only** under **Answers** and connect your AirPods. Start a new session with everyone’s agreement and confirm the named Bluetooth output in Rewind. Automatic spoken explanations require an available AI service and permission to share text. Verify the output before tapping any pronunciation button, which plays through the current route. Siri controls its own audio output and may interrupt the microphone. Use the in-app controls for a private test.
+**Using AirPods?** After the silent test, select **Headphones only** under **Answers** and connect your AirPods. Start a new session with everyone’s agreement and confirm the named Bluetooth output in Rewind. Automatic spoken explanations require an available AI service and permission to share text. In **How to reply**, a matching voice can play the first suggested phrase after the English explanation. Verify the output before tapping any pronunciation button, which plays through the current route. Siri controls its own audio output and may interrupt the microphone. Use the in-app controls for a private test.
 
 ## If an explanation is missing or inaccurate
 

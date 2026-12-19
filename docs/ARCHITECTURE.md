@@ -46,7 +46,7 @@ flowchart LR
     Buf --> Snap
     Snap --> Silence{Speech present?}
     Silence -- no --> NoSpeech[No speech, no cloud call]
-    Silence -- yes --> ASR[On-device SpeechTranscriber<br/>heritage + en-IN in parallel]
+    Silence -- yes --> ASR[On-device SpeechTranscriber<br/>primary + optional English]
     ASR --> Consent{Cloud consent<br/>and quota?}
     Consent -- no --> Local[Show transcript only]
     Consent -- yes --> API[Backend /v1/rewind/explain<br/>text only]
@@ -62,7 +62,9 @@ Design choices:
 
 - **Transcribe on demand, not continuously.** Transcribing the whole conversation would mean holding a transcript of everything said. Instead audio sits in the ring buffer and only the window the learner asks about is transcribed. Measured transcription speed (about 0.5 s for a sentence on Apple silicon) makes this fast enough.
 - **Text, not audio, leaves the device.** The model sees the transcript of the requested window. This is both the privacy boundary and the reason the backend never handles audio.
-- **Two recognisers in parallel.** The heritage model already keeps English words in code-switched speech; the `en-IN` pass is a cross-check. A failing English pass never blocks an answer.
+- **Two recognisers in parallel.** Each [practice language](MULTILINGUAL.md) selects a primary model. The optional English pass uses `en-IN` for Hindi, Malayalam or Tamil, and `en-US` for the others. A failing English pass leaves primary recognition available. Switching languages discards the current session. Cached requests require matching session and language identifiers.
+- **Two-stage reply playback.** An in-app request for a reply can play the first usable native suggestion after the English summary. The synthesizer starts it only on a normal finish, checking consent revision, language, voice, route and recorder again. Switching language, revoking permission or stopping drops it. Low-confidence recognition, uncertain responses and ambiguous slash variants suppress the second stage. Siri has its own restrictions.
+- **Profile continuity.** Keep active settings and skill data under the original keys. Save the other languages’ choices, ratings, estimates, measured results and offline reply checks in a keyed map. Export combines both into the optional `languages` field in version 1. Deleting learning history retains words and choices but clears checks, reviews and skill evidence for all languages. The journal uses its existing language keys. Quotas, consent and route preferences are shared.
 - **The question timestamp bounds the window.** `snapshot(endingAt:)` excludes audio captured after the learner asked, subject to actual capture and interruption timing.
 - **Interruptions keep the buffer.** When Siri or a call takes the mic, capture stops but the buffer stays, which is exactly what a Siri question needs.
 - **Confidence is never invented.** Recogniser confidences come from `transcriptionConfidence`; the AI is instructed never to output numbers, and the UI marks low-confidence segments with an icon rather than a percentage.

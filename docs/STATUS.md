@@ -1,8 +1,24 @@
-# Languify release status · 15 December 2026
+# Languify release status · 19 December 2026
 
 **Public launch remains blocked.** Languify keeps the offline learning experience available when speech models, credentials or a trusted service are unavailable. The first distribution configuration is guest-only with optional iCloud. Account linking and purchases remain disabled. No public AI endpoint, price or release date has been selected.
 
-## What changed
+## Seven-language update
+
+[Research, language matrix and limitations](MULTILINGUAL.md) cover the new Mandarin Chinese, Hindi, Spanish, Modern Standard Arabic and French courses and the existing Tamil and Malayalam courses. The interface is English. Each language has 6 offline exchanges and 21 starter entries. Listening before reading, replying from memory, marking a hint and returning for another try work alongside the journal, quizzes and review. The microphone is optional for this learning path. Rewind adds an optional matching voice after the English explanation for an explicit reply request.
+
+On `codex/seven-languages` the local checks on 19 December were as follows.
+
+| Layer | Evidence |
+|---|---|
+| iPhone source | Debug modules emitted for arm64 iPhoneOS and iPhoneSimulator with Xcode 27.3, including widget and app tests. UI tests type-checked. [Hosted CI](https://github.com/Roho9/Languify/actions/workflows/ci.yml?query=branch%3Acodex%2Fseven-languages) records execution separately. |
+| Swift | 102 LanguifyKit tests and 17 tests against actual starter, progress and journal sources in a temporary Mac package passed. The latter overlap iOS coverage. macOS could not register Core Data change notifications in this sandbox. |
+| Service | 110 tests, two TypeScript checks, build and dependency audit passed. Historical replay admitted 94 of 98 responses, rejecting 4 on script. A local model supplied replies for 7 of 7 invented questions on the second run. Language review is open. |
+| Benchmarks | 9 Swift and 7 Python tests passed. Archived Tamil results were replayed unchanged. Mock transcripts exercise the seven-language harness. [Quick Mac buffer run](../Results/Raw/buffer/buffer-20261219T192049Z.json) passed 120 of 120 boundaries, 250 ns worst median append and 0.162 ms median 120-second snapshot. |
+| Privacy | 16 source checks passed. Export and both deletion modes include inactive profiles. Physical-device and network validation remain open. |
+
+The previous Debug build opened on an iPhone with its selected speech model ready. This does not establish speech or AirPods performance for the seven-language build. No TestFlight or App Store release is claimed.
+
+## Previous release-readiness work
 
 - Live Rewind now requires participant agreement in the app. The shortcut opens the app. Audio capture, pending permission grants, route changes and asynchronous answers respect stop and privacy changes. A larger listening window or expanded automatic use requires renewed agreement.
 - The processor disclosure governs permission to share text. The client checks the endpoint and disclosure, scopes credentials to the service and requires a completed deletion response before relinquishing credentials. Unconfirmed transcript fragments stay out of the journal.
@@ -12,7 +28,7 @@
 
 See [workstream ownership and commits](AGENT_COORDINATION.md), [design decisions](ARCHITECTURE_DECISIONS.md) and the [prioritized backlog](MASTER_PLAN.md).
 
-## Evidence
+## Earlier evidence from 15 December
 
 Baseline at `61e1006` had 69 LanguifyKit, 6 benchmark and 38 backend tests passing. The initial working tree was clean. The historical October benchmark report describes an earlier version.
 
