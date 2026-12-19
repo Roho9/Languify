@@ -64,7 +64,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Live Rewind")
                 } footer: {
-                    Text(prefs.preferences.responseMode.detail + " Extending the window or enabling automatic saving or suggestions ends the current session. Start again with everyone’s agreement.")
+                    Text(prefs.preferences.responseMode.detail + " With spoken answers, How to reply can play the first reply after the English explanation when a matching voice is available. Extending the window or enabling automatic saving or suggestions ends the current session. Start again with everyone’s agreement.")
                 }
 
                 Section("Display") {

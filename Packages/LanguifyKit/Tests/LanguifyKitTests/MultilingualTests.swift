@@ -61,6 +61,42 @@ struct MultilingualTests {
         #expect(scorer.score(target: reading, heard: "…", language: language, nativeScript: greeting).verdict == .nothingHeard)
     }
 
+    @Test(arguments: HeritageLanguage.allCases)
+    func replyPlaybackRequiresAnExplicitUsableAnswer(language: HeritageLanguage) throws {
+        let validator = ExplanationValidator(language: language)
+        let reply = try #require(ReplyPractice.examples(in: language).first?.reply)
+        var answer = RewindExplanation(status: .answered, kind: .respond, spokenSummary: reply.english, suggestedReplies: [reply])
+        let result = try validator.validate(answer)
+        #expect(result.replyForPlayback(requestedKind: .respond) == reply.nativeScript)
+        #expect(result.replyForPlayback(requestedKind: .sentence) == nil)
+        answer.status = .uncertain
+        answer.uncertaintyNote = "The last word was unclear."
+        #expect(try validator.validate(answer).replyForPlayback(requestedKind: .respond) == nil)
+        answer.status = .answered
+        #expect(try validator.validate(answer).replyForPlayback(requestedKind: .respond) == nil)
+        answer.suggestedReplies = []
+        answer.grammarNote = "A question."
+        #expect(throws: ExplanationValidationError.answeredWithoutContent) {
+            try validator.validate(answer)
+        }
+        let absent = RewindExplanation(status: .noRelevantSpeech, kind: .word, spokenSummary: "I didn't hear anything.",
+                                       alternatives: [.init(transliteration: reply.transliteration, englishMeaning: reply.english)])
+        #expect(throws: ExplanationValidationError.translationWithoutSpeech) { try validator.validate(absent) }
+    }
+
+    @Test func useOneReadingAndNeverSpeakGenderAlternativesTogether() throws {
+        let ml = RewindExplanation(status: .answered, kind: .respond, spokenSummary: "Say veyyam.",
+                                   suggestedReplies: [.init(nativeScript: "വേണം", transliteration: "veyyam", english: "Yes, please.")])
+        let fixed = try ExplanationValidator(language: .malayalam).validate(ml)
+        #expect(fixed.explanation.suggestedReplies.first?.transliteration == "venam")
+        #expect(fixed.explanation.spokenSummary.contains("Yes, please."))
+        #expect(!fixed.explanation.spokenSummary.contains("veyyam"))
+        let hi = RewindExplanation(status: .answered, kind: .respond, spokenSummary: "Yes",
+                                   suggestedReplies: [.init(nativeScript: "हाँ, मैं लूँगा/लूँगी।", transliteration: "haan, main lunga/lungi", english: "Yes")])
+        let options = try ExplanationValidator(language: .hindi).validate(hi)
+        #expect(options.replyForPlayback(requestedKind: .respond) == nil)
+    }
+
     @Test func modifierLettersAndReadingForms() throws {
         #expect(LanguageConfiguration.isValidReading("ʿāʾila"))
         #expect(!LanguageConfiguration.isValidReading("ʿʾ"))

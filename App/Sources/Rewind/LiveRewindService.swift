@@ -36,6 +36,7 @@ struct RewindAnswer: Identifiable, Equatable {
     let savedEntryIDs: [UUID]
     let warnings: [String]
     let latency: RewindLatency
+    var spokenReply: String? = nil
 }
 
 enum RewindOutcome: Equatable {
@@ -173,7 +174,7 @@ final class LiveRewindService {
         latestQuery = query
         latestOutcome = outcome
         if query.speakAnswer, case .answered(let answer) = outcome {
-            delivery.deliver(summary: answer.explanation.spokenSummary)
+            delivery.deliver(summary: answer.explanation.spokenSummary, reply: answer.spokenReply)
         } else if query.speakAnswer, case .needsClarification(let prompt, _) = outcome {
             delivery.deliver(summary: prompt.question)
         }
@@ -291,7 +292,8 @@ final class LiveRewindService {
             transcript: transcript,
             savedEntryIDs: saved,
             warnings: validated.warnings,
-            latency: latency
+            latency: latency,
+            spokenReply: transcript.primaryText.isEmpty || transcript.hasLowConfidence() ? nil : validated.replyForPlayback(requestedKind: query.kind)
         )
         recentAnswers.insert(answer, at: 0)
         if recentAnswers.count > 20 { recentAnswers.removeLast() }

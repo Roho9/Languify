@@ -233,6 +233,7 @@ public enum ExplanationValidationError: Error, Equatable, Sendable {
     case emptySummary
     case answeredWithoutContent
     case clarificationMissingOptions
+    case translationWithoutSpeech
 }
 
 /// Validates AI output before it is shown, spoken or saved.
@@ -253,9 +254,27 @@ public struct ExplanationValidator: Sendable {
     public struct Result: Sendable, Equatable {
         public var explanation: RewindExplanation
         public var warnings: [String]
+
+        /// Only a deliberate request for a reply can add a second spoken
+        /// phrase. A repaired or uncertain answer stays on the screen.
+        public func replyForPlayback(requestedKind: RewindQuestionKind) -> String? {
+            guard requestedKind == .respond, explanation.status == .answered,
+                  explanation.kind == .respond, warnings.isEmpty,
+                  explanation.uncertaintyNote?.isEmpty != false,
+                  let phrase = explanation.suggestedReplies.first,
+                  !phrase.nativeScript.isEmpty, phrase.nativeScript.count <= 200,
+                  !phrase.nativeScript.contains(where: { "/／⁄()（）[]".contains($0) }),
+                  !phrase.english.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            return phrase.nativeScript
+        }
     }
 
     public func validate(_ raw: RewindExplanation) throws -> Result {
+        if raw.status == .noRelevantSpeech,
+           !raw.alternatives.isEmpty || !raw.items.isEmpty || raw.heard != nil ||
+           !raw.suggestedReplies.isEmpty || raw.grammarNote?.isEmpty == false || raw.clarification != nil {
+            throw ExplanationValidationError.translationWithoutSpeech
+        }
         var e = raw
         var warnings: [String] = []
 
@@ -313,7 +332,18 @@ public struct ExplanationValidator: Sendable {
 
         e.suggestedReplies = e.suggestedReplies.compactMap { reply in
             var reply = reply
-            return repair(&reply.nativeScript, &reply.transliteration, field: "Reply") ? reply : nil
+            guard repair(&reply.nativeScript, &reply.transliteration, field: "Reply"),
+                  !reply.english.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            // Use the same reading as offline practice for an exact match.
+            // Avoid guessing at the pronunciation of part of a sentence.
+            if language == .tamil || language == .malayalam || language == .hindi {
+                let matches = ReplyPractice.examples(in: language)
+                    .flatMap { [$0.question, $0.focus, $0.reply] }
+                    .filter { $0.nativeScript == reply.nativeScript }
+                let readings = Set(matches.map(\.transliteration))
+                if readings.count == 1, let reading = readings.first { reply.transliteration = reading }
+            }
+            return reply
         }
 
         switch e.status {
@@ -327,6 +357,9 @@ public struct ExplanationValidator: Sendable {
             }
             e.clarification = ClarificationPrompt(question: question, options: Array(options.prefix(4)))
         case .answered:
+            if e.kind == .respond && e.suggestedReplies.isEmpty {
+                throw ExplanationValidationError.answeredWithoutContent
+            }
             if e.items.isEmpty && e.heard == nil && e.suggestedReplies.isEmpty && (e.grammarNote ?? "").isEmpty {
                 throw ExplanationValidationError.answeredWithoutContent
             }
@@ -336,6 +369,14 @@ public struct ExplanationValidator: Sendable {
                !item.transliteration.isEmpty, e.uncertaintyNote?.isEmpty != false {
                 let summary = "\(item.transliteration) means \(item.englishMeaning)"
                 e.spokenSummary = String(summary.prefix(Self.maxSummaryCharacters))
+            }
+            // Keep English synthesis in English. The first suggestion is
+            // pronounced separately in its own voice when explicitly requested.
+            if e.kind == .respond, let reply = e.suggestedReplies.first, e.uncertaintyNote?.isEmpty != false {
+                let source = e.heard?.englishNatural.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let intro = source.isEmpty ? "" : "They said, “\(source)” "
+                let message = "\(intro)One way to reply means “\(reply.english)”"
+                if message.count <= Self.maxSummaryCharacters { e.spokenSummary = message }
             }
             e.clarification = nil
         case .uncertain, .noRelevantSpeech:

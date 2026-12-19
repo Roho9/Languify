@@ -12,6 +12,7 @@ final class ResponseDelivery: NSObject, AVSpeechSynthesizerDelegate {
     private(set) var isSpeaking = false
     var missingVoice: HeritageLanguage?
     private var currentUtterance: ObjectIdentifier?
+    private var pendingReply: (text: String, language: HeritageLanguage, revision: UUID)?
     private var suppressionTail: Task<Void, Never>?
     private let synthesizer = AVSpeechSynthesizer()
     private let audioSession: AudioSessionController
@@ -34,8 +35,13 @@ final class ResponseDelivery: NSObject, AVSpeechSynthesizerDelegate {
 
     /// Speaks an English explanation if the policy allows. Returns whether it spoke.
     @discardableResult
-    func deliver(summary: String) -> Bool {
-        speak(summary, languageCode: preferences.language.configuration.englishLocaleIdentifier, automatic: true)
+    func deliver(summary: String, reply: String? = nil) -> Bool {
+        let language = preferences.language
+        guard speak(summary, languageCode: language.configuration.englishLocaleIdentifier, automatic: true) else { return false }
+        if let reply, hasVoice(for: language) {
+            pendingReply = (reply, language, preferences.privacyRevision)
+        }
+        return true
     }
 
     func pronounceAutomatically(_ text: String, language: HeritageLanguage) {
@@ -59,6 +65,7 @@ final class ResponseDelivery: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     func stop() {
+        pendingReply = nil
         guard let id = currentUtterance else { return }
         synthesizer.stopSpeaking(at: .immediate)
         finished(id)
@@ -95,7 +102,7 @@ final class ResponseDelivery: NSObject, AVSpeechSynthesizerDelegate {
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
         let id = ObjectIdentifier(utterance)
-        Task { @MainActor in self.finished(id) }
+        Task { @MainActor in self.finished(id, completed: true) }
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
@@ -103,9 +110,18 @@ final class ResponseDelivery: NSObject, AVSpeechSynthesizerDelegate {
         Task { @MainActor in self.finished(id) }
     }
 
-    private func finished(_ id: ObjectIdentifier) {
+    private func finished(_ id: ObjectIdentifier, completed: Bool = false) {
         guard id == currentUtterance else { return }
         currentUtterance = nil
+        let reply = pendingReply
+        pendingReply = nil
+        // Never queue a second utterance in the synthesizer. Recheck the
+        // output route and consent after the English summary has finished.
+        if completed, let reply, reply.language == preferences.language,
+           reply.revision == preferences.privacyRevision, preferences.preferences.cloudProcessingConsent,
+           speak(reply.text, languageCode: reply.language.configuration.synthesisLanguageCode, rate: 0.45, automatic: true) {
+            return
+        }
         isSpeaking = false
         // Small tail so room echo of the last word is not captured.
         suppressionTail = Task {
