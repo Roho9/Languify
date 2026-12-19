@@ -61,6 +61,20 @@ struct MultilingualTests {
         #expect(scorer.score(target: reading, heard: "…", language: language, nativeScript: greeting).verdict == .nothingHeard)
     }
 
+    @Test func modifierLettersAndReadingForms() throws {
+        #expect(LanguageConfiguration.isValidReading("ʿāʾila"))
+        #expect(!LanguageConfiguration.isValidReading("ʿʾ"))
+        #expect(!HeritageLanguage.arabic.configuration.containsNativeScript("ـــــ"))
+        #expect(!HeritageLanguage.mandarin.configuration.containsNativeScript("々"))
+        for language in HeritageLanguage.allCases {
+            for item in ReplyPractice.examples(in: language) {
+                for phrase in [item.question, item.reply, item.focus] {
+                    #expect(try phrase.validated(for: language) == phrase)
+                }
+            }
+        }
+    }
+
     @Test func transcriptionVariations() {
         let scorer = PronunciationScorer()
         #expect(scorer.score(target: "māma", heard: "媽 媽。", language: .mandarin, nativeScript: "妈妈").similarity == 1)

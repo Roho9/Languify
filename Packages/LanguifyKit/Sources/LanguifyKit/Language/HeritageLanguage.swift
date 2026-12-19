@@ -117,9 +117,12 @@ public struct LanguageConfiguration: Sendable, Hashable {
     fileprivate enum Script: String, CaseIterable, Sendable {
         case tamil, malayalam, han, devanagari, latin, arabic
 
-        static let allLetters = try! NSRegularExpression(pattern: #"\p{L}"#)
+        // Match the server's base letters (L minus Lm). Arabic romanization
+        // can contain ʿ and ʾ, and tatweel alone cannot validate Arabic text.
+        private static let baseLetters = #"[\p{Lu}\p{Ll}\p{Lt}\p{Lo}]"#
+        static let allLetters = try! NSRegularExpression(pattern: baseLetters)
         private static let patterns = Dictionary(uniqueKeysWithValues: allCases.map { script in
-            (script, try! NSRegularExpression(pattern: #"[\p{L}&&\p{sc=\#(script.rawValue)}]"#))
+            (script, try! NSRegularExpression(pattern: #"[\#(baseLetters)&&\p{sc=\#(script.rawValue)}]"#))
         })
 
         var letters: NSRegularExpression { Self.patterns[self]! }

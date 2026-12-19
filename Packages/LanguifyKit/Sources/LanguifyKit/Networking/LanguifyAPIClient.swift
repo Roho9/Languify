@@ -258,7 +258,8 @@ public final class LanguifyAPIClient: Sendable {
     /// Generous timeouts: a local open-weight model (Ollama) takes about
     /// 15 to 20 s per explanation on Apple silicon, longer on a cold start.
     public func explain(_ body: RewindExplainRequest, timeout: TimeInterval = 60) async throws -> RewindExplanation {
-        try await send("POST", "/v1/rewind/explain", body: body, timeout: timeout)
+        guard body.language.rawValue == body.transcript.languageCode else { throw APIError.invalidResponse }
+        return try await send("POST", "/v1/rewind/explain", body: body, timeout: timeout)
     }
 
     public func tutorTurn(_ body: TutorTurnRequest) async throws -> TutorTurnResponse {
@@ -272,7 +273,8 @@ public final class LanguifyAPIClient: Sendable {
     }
 
     public func suggestions(_ body: SuggestionsRequest) async throws -> SuggestionsResponse {
-        try await send("POST", "/v1/suggestions", body: body, timeout: 90)
+        guard body.language.rawValue == body.transcript.languageCode else { throw APIError.invalidResponse }
+        return try await send("POST", "/v1/suggestions", body: body, timeout: 90)
     }
 
     public func lesson(_ body: LessonRequest) async throws -> Lesson {
