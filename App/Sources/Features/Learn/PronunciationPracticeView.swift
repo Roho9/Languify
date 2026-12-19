@@ -52,7 +52,7 @@ struct PronunciationPracticeView: View {
                     }
                     .buttonStyle(.bordered)
                     if !services.delivery.hasVoice(for: language) {
-                        Text("This iPhone has no \(language.displayName) voice installed, so playback may not sound right. Ask a family member to say it for you!")
+                        Text("This iPhone has no \(language.displayName) voice installed for playback. Ask a family member to say it for you!")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -60,7 +60,7 @@ struct PronunciationPracticeView: View {
                 if let recorder {
                     RecordButton(recorder: recorder) { heard in
                         guard let heard else { return }
-                        let scored = PronunciationScorer().score(target: target.transliteration, heard: heard.text)
+                        let scored = PronunciationScorer().score(target: target.transliteration, heard: heard.text, language: language, nativeScript: target.nativeScript)
                         result = scored
                         services.preferences.profile.record(.pronunciationAttempt(similarity: scored.similarity))
                     }

@@ -10,6 +10,7 @@ import Observation
 @MainActor
 final class ResponseDelivery: NSObject, AVSpeechSynthesizerDelegate {
     private(set) var isSpeaking = false
+    var missingVoice: HeritageLanguage?
     private var currentUtterance: ObjectIdentifier?
     private var suppressionTail: Task<Void, Never>?
     private let synthesizer = AVSpeechSynthesizer()
@@ -34,7 +35,7 @@ final class ResponseDelivery: NSObject, AVSpeechSynthesizerDelegate {
     /// Speaks an English explanation if the policy allows. Returns whether it spoke.
     @discardableResult
     func deliver(summary: String) -> Bool {
-        speak(summary, languageCode: "en-IN", automatic: true)
+        speak(summary, languageCode: preferences.language.configuration.englishLocaleIdentifier, automatic: true)
     }
 
     func pronounceAutomatically(_ text: String, language: HeritageLanguage) {
@@ -45,6 +46,10 @@ final class ResponseDelivery: NSObject, AVSpeechSynthesizerDelegate {
     /// Plays a word or phrase in the heritage language. This is an explicit
     /// tap by the learner, so it plays through the current output.
     func pronounce(_ text: String, language: HeritageLanguage, slow: Bool = false) {
+        guard hasVoice(for: language) else {
+            missingVoice = language
+            return
+        }
         speak(text, languageCode: language.configuration.synthesisLanguageCode, rate: slow ? 0.32 : 0.45)
     }
 
@@ -62,6 +67,8 @@ final class ResponseDelivery: NSObject, AVSpeechSynthesizerDelegate {
     @discardableResult
     private func speak(_ text: String, languageCode: String, rate: Float = 0.5, automatic: Bool = false) -> Bool {
         guard audioSession.practiceRecorder == nil else { return false }
+        let englishFallback = languageCode.hasPrefix("en-") ? AVSpeechSynthesisVoice(language: "en-US") : nil
+        guard let voice = AVSpeechSynthesisVoice(language: languageCode) ?? englishFallback else { return false }
         audioSession.refreshRoute()
         guard !automatic || wouldSpeakAnswers else { return false }
         stop()
@@ -71,7 +78,7 @@ final class ResponseDelivery: NSObject, AVSpeechSynthesizerDelegate {
         audioSession.refreshRoute()
         guard !automatic || wouldSpeakAnswers else { return false }
         let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = AVSpeechSynthesisVoice(language: languageCode) ?? AVSpeechSynthesisVoice(language: "en-US")
+        utterance.voice = voice
         utterance.rate = rate
         utterance.prefersAssistiveTechnologySettings = true
         suppressionTail?.cancel()

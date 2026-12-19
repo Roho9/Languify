@@ -10,6 +10,8 @@ final class PreferencesStore {
     private enum Key {
         static let preferences = "languify.preferences.v1"
         static let profile = "languify.profile.v1"
+        static let otherLanguages = "languify.otherLanguages.v1"
+        static let replies = "languify.replies.v1"
         static let ledger = "languify.usage.v1"
         static let disclosure = "languify.ai-disclosure.v2"
     }
@@ -23,20 +25,69 @@ final class PreferencesStore {
         privacyRevision = UUID()
     }
 
+    // Keep the original active profile keys so pre-multilingual installs retain
+    // their progress. Only learning preferences follow a language switch.
+    private var active: UserPreferences
+    private var otherLanguages: [String: LanguageProgress]
+    private(set) var replies: [String: ReplyConfidence] {
+        didSet { save(replies, Key.replies) }
+    }
+
+    var progressByLanguage: [String: LanguageProgress] {
+        var all = otherLanguages
+        all[language.rawValue] = LanguageProgress(preferences: active, profile: profile, replies: replies)
+        return all
+    }
+
+    func displayPreferences(for language: HeritageLanguage) -> UserPreferences {
+        guard language != active.language else { return active }
+        var prefs = UserPreferences(language: language)
+        otherLanguages[language.rawValue]?.apply(to: &prefs)
+        return prefs
+    }
+
+    func rateReply(_ scene: String, confidence: ReplyConfidence) {
+        replies[scene] = confidence
+    }
+
     var preferences: UserPreferences {
-        didSet {
-            if oldValue.language != preferences.language
-                || (oldValue.cloudProcessingConsent && !preferences.cloudProcessingConsent) {
-                invalidatePrivacyRevision()
-            }
-            if preferences.cloudProcessingConsent {
-                defaults.set(AppConfiguration.consentScope, forKey: Key.disclosure)
-            } else {
-                defaults.removeObject(forKey: Key.disclosure)
-            }
-            save(preferences, Key.preferences)
-            onChange?(oldValue, preferences)
+        get { active }
+        set { update(newValue) }
+    }
+
+    private func update(_ value: UserPreferences, resetting: Bool = false) {
+        let oldValue = active
+        var next = value
+        if oldValue.language != next.language || (oldValue.cloudProcessingConsent && !next.cloudProcessingConsent) {
+            invalidatePrivacyRevision()
         }
+        if !resetting && oldValue.language != next.language {
+            otherLanguages[oldValue.language.rawValue] = LanguageProgress(preferences: oldValue, profile: profile, replies: replies)
+            let defaults = UserPreferences(language: next.language)
+            let restored = otherLanguages.removeValue(forKey: next.language.rawValue)
+                ?? LanguageProgress(preferences: defaults, profile: .seeded(from: defaults.selfRating))
+            restored.apply(to: &next)
+            profile = restored.profile
+            replies = restored.replies
+            save(otherLanguages, Key.otherLanguages)
+        } else if !resetting && oldValue.selfRating != next.selfRating {
+            // A new language starts with default ratings. Adjust untouched
+            // estimates only, preserving all measurements and practice.
+            for (skill, seed) in LearnerProfile.seeded(from: next.selfRating).scores {
+                let previous = profile.score(skill)
+                if previous.evidenceCount == 0 && previous.verified == nil {
+                    profile.scores[skill] = seed
+                }
+            }
+        }
+        active = next
+        if active.cloudProcessingConsent {
+            defaults.set(AppConfiguration.consentScope, forKey: Key.disclosure)
+        } else {
+            defaults.removeObject(forKey: Key.disclosure)
+        }
+        save(active, Key.preferences)
+        onChange?(oldValue, active)
     }
 
     var profile: LearnerProfile {
@@ -57,7 +108,9 @@ final class PreferencesStore {
             prefs.proactiveSuggestions = false
             defaults.removeObject(forKey: Key.disclosure)
         }
-        self.preferences = prefs
+        self.active = prefs
+        self.otherLanguages = Self.load([String: LanguageProgress].self, Key.otherLanguages, defaults) ?? [:]
+        self.replies = Self.load([String: ReplyConfidence].self, Key.replies, defaults) ?? [:]
         self.profile = Self.load(LearnerProfile.self, Key.profile, defaults) ?? .seeded(from: prefs.selfRating)
         self.ledger = Self.load(UsageLedger.self, Key.ledger, defaults) ?? UsageLedger()
     }
@@ -78,10 +131,27 @@ final class PreferencesStore {
         preferences.hasCompletedOnboarding = true
     }
 
+    /// The journal removes reviews for every language in one operation.
+    /// Preserve language choices, ratings and goals, clear all practice results.
+    func resetLearningHistory() {
+        invalidatePrivacyRevision()
+        replies = [:]
+        profile = .seeded(from: active.selfRating)
+        otherLanguages = otherLanguages.mapValues { progress in
+            var reset = progress
+            reset.profile = .seeded(from: reset.rating)
+            reset.replies = [:]
+            return reset
+        }
+        save(otherLanguages, Key.otherLanguages)
+    }
+
     /// Erases preferences, profile and usage. Used by "Delete all data".
     func resetAll() {
-        for key in [Key.preferences, Key.profile, Key.ledger] { defaults.removeObject(forKey: key) }
-        preferences = UserPreferences()
+        for key in [Key.preferences, Key.profile, Key.ledger, Key.otherLanguages, Key.replies] { defaults.removeObject(forKey: key) }
+        otherLanguages = [:]
+        replies = [:]
+        update(UserPreferences(), resetting: true)
         profile = .seeded(from: preferences.selfRating)
         ledger = UsageLedger()
     }

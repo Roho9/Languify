@@ -78,7 +78,7 @@ struct VocabularyListView: View {
                         }
                         Picker("Language", selection: $languageFilter) {
                             Text("All languages").tag(HeritageLanguage?.none)
-                            ForEach(HeritageLanguage.allCases) { Text($0.displayName).tag(Optional($0)) }
+                            ForEach(HeritageLanguage.menuOrder) { Text($0.displayName).tag(Optional($0)) }
                         }
                     } label: {
                         Label("Language", systemImage: "line.3.horizontal.decrease.circle")
@@ -87,12 +87,13 @@ struct VocabularyListView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showAdd = true } label: { Label("Add word", systemImage: "plus") }
                 }
-                if !entries.isEmpty {
+                if languageFilter == nil || languageFilter == services.preferences.language,
+                   entries.contains(where: { $0.language == services.preferences.language }) {
                     ToolbarItem(placement: .topBarTrailing) {
                         NavigationLink {
                             FlashcardSessionView()
                         } label: {
-                            Label("Practice", systemImage: "rectangle.stack")
+                            Label("Practice", systemImage: "rectangle.stack").accessibilityHint("Review words in \(services.preferences.language.displayName)")
                         }
                     }
                 }
@@ -115,11 +116,8 @@ struct VocabularyListView: View {
             case .mastered: if entry.status != .mastered { return false }
             }
             guard !query.isEmpty else { return true }
-            return entry.transliteration.lowercased().contains(query)
-                || entry.tags.contains { $0.localizedCaseInsensitiveContains(query) }
-                || entry.nativeScript.contains(query)
-                || entry.englishMeaning.lowercased().contains(query)
-                || entry.contextualMeaning.lowercased().contains(query)
+            return ([entry.transliteration, entry.nativeScript, entry.englishMeaning, entry.contextualMeaning, entry.language.displayName] + entry.tags)
+                .contains { $0.localizedStandardContains(query) }
         }
     }
 }
@@ -128,8 +126,9 @@ struct VocabularyRow: View {
     let entry: VocabularyEntry
     var body: some View {
         HStack(alignment: .top) {
-            PhraseView(nativeScript: entry.nativeScript, transliteration: entry.transliteration, english: entry.englishMeaning, size: .compact)
+            PhraseView(nativeScript: entry.nativeScript, transliteration: entry.transliteration, english: entry.englishMeaning, size: .compact, language: entry.language)
             VStack(alignment: .trailing, spacing: 6) {
+                Text(entry.language.displayName).font(.caption).foregroundStyle(.secondary)
                 StatusBadge(status: entry.status)
                 if entry.isFavorite {
                     Image(systemName: "star.fill").foregroundStyle(.yellow).font(.caption)

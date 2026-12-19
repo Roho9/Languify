@@ -87,7 +87,7 @@ struct LessonView: View {
                         attempts[index] = heard.text
                         activeStep = nil
                         if step.kind == .listenAndRepeat, let model = step.model {
-                            let score = PronunciationScorer().score(target: model.transliteration, heard: heard.text)
+                            let score = PronunciationScorer().score(target: model.transliteration, heard: heard.text, language: language, nativeScript: model.nativeScript)
                             services.preferences.profile.record(.pronunciationAttempt(similarity: score.similarity))
                         }
                     }

@@ -12,15 +12,23 @@ struct LearnView: View {
         let mine = entries.filter { $0.languageCode == language.rawValue }
         let due = ReviewQueue.dueCount(in: mine.map(\.studyCard), now: Date())
         let resolver = services.subscriptions.resolver
+        let examples = ReplyPractice.examples(in: language)
+        let retry = examples.firstIndex { services.preferences.replies[$0.scene] == .withHelp }
 
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
                     SectionHeader(title: "Practise in \(language.displayName)", subtitle: recommendation(due: due))
-                    LearnLink(title: "Family replies", detail: "Understand a question and build your answer", symbol: "text.bubble", locked: false) {
+                    LearnLink(title: "Family replies", detail: "Hear or read a question, then build your own answer", symbol: "text.bubble", locked: false) {
                         FirstConversationView()
                     }
                     .accessibilityIdentifier("learn.replies")
+                    if let retry {
+                        LearnLink(title: "Try again from memory", detail: examples[retry].scene, symbol: "arrow.clockwise", locked: false) {
+                            FirstConversationView(startAt: retry)
+                        }
+                        .accessibilityIdentifier("learn.retry")
+                    }
                     LearnLink(title: "Flashcards", detail: due > 0 ? "\(due) ready to review" : mine.isEmpty ? "Save a word in Family replies to get started" : "All caught up for now", symbol: "rectangle.stack", locked: false) {
                         FlashcardSessionView()
                     }
@@ -34,7 +42,7 @@ struct LearnView: View {
                     }
                     .accessibilityIdentifier("learn.pronunciation")
 
-                    SectionHeader(title: "Speaking practice", subtitle: "Get comfortable replying instead of switching to English.")
+                    SectionHeader(title: "Speaking practice", subtitle: "Start with words you recognise. Try one reply in your own words.")
                         .padding(.top, 8)
                     if AppConfiguration.apiBaseURL != nil && (AppConfiguration.storeEnabled || resolver.has(.conversationPractice) || resolver.has(.personalizedLessons)) {
                         onlinePractice(resolver)

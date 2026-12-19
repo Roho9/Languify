@@ -35,11 +35,23 @@ struct SettingsView: View {
                     Section { UsageRow() } footer: { Text("On this device. Counts reset at midnight UTC.") }
                 }
 
-                Section("Language") {
-                    Picker("Heritage language", selection: $prefs.preferences.language) {
-                        ForEach(HeritageLanguage.allCases) { Text("\($0.displayName) \u{00B7} \($0.configuration.nativeName)").tag($0) }
-                    }
+                Section {
+                    Picker("Practice language", selection: $prefs.preferences.language) { LanguageOptions() }
+                        .pickerStyle(.navigationLink)
+                        .accessibilityIdentifier("profile.language")
                     NavigationLink("Speech models") { SpeechModelsView() }
+                    NavigationLink("How I use \(prefs.language.displayName)") {
+                        ScrollView {
+                            AbilitiesStep(skills: $prefs.preferences.skills, rating: $prefs.preferences.selfRating)
+                                .padding()
+                        }
+                        .navigationTitle(prefs.language.displayName)
+                        .navigationBarTitleDisplayMode(.inline)
+                    }
+                } header: {
+                    Text("Language")
+                } footer: {
+                    Text("\(prefs.language.varietyNote) Switching ends listening. Ratings, goals, display and progress are separate for each language.")
                 }
 
                 Section {
@@ -56,10 +68,7 @@ struct SettingsView: View {
                 }
 
                 Section("Display") {
-                    Picker("Show first", selection: $prefs.preferences.scriptDisplay) {
-                        ForEach(ScriptDisplay.allCases) { Text($0.label).tag($0) }
-                    }
-                    Toggle("Show \(services.preferences.language.configuration.scriptName)", isOn: $prefs.preferences.showNativeScript)
+                    WordDisplayOptions(language: prefs.language, display: $prefs.preferences.scriptDisplay, showNative: $prefs.preferences.showNativeScript)
                 }
 
                 Section {
@@ -225,18 +234,33 @@ struct SpeechModelsView: View {
     @Environment(AppServices.self) private var services
 
     var body: some View {
+        let language = services.preferences.language
+        let manager = services.speechModels
+        let inactive = manager.releasableLocales(keeping: language)
         Form {
-            ForEach(HeritageLanguage.allCases) { language in
-                Section(language.displayName) {
-                    ForEach(services.speechModels.requiredLocales(for: language), id: \.self) { ModelStatusRow(localeIdentifier: $0) }
-                }
-                .task { await services.speechModels.refresh(for: language) }
+            Section {
+                ModelStatusRow(localeIdentifier: language.configuration.speechLocaleIdentifier)
+            } header: { Text(language.displayName) } footer: {
+                Text("Live Rewind needs this model. Family replies work offline even when the model is unavailable.")
             }
             Section {
-                Text("Apple's on-device models transcribe speech without sending audio anywhere. Speech may appear in Latin letters. Languify's AI turns it into native script and explains it.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                ModelStatusRow(localeIdentifier: language.configuration.englishLocaleIdentifier)
+            } header: { Text("English · Optional") } footer: {
+                Text("Helps when you switch between languages. Your iPhone transcribes the audio locally.")
+            }
+            if !inactive.isEmpty {
+                Section {
+                    ForEach(inactive, id: \.identifier) { locale in
+                        Button("Release \(Locale.current.localizedString(forIdentifier: locale.identifier) ?? locale.identifier)") {
+                            Task { await manager.release(locale, keeping: language) }
+                        }
+                    }
+                } header: { Text("Other speech models") } footer: {
+                    Text("Release an unused model to free a slot. You may need to download it again when you switch back.")
+                }
             }
         }
+        .task(id: language) { await manager.refresh(for: language) }
         .navigationTitle("Speech Models")
     }
 }
