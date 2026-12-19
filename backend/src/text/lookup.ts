@@ -5,13 +5,34 @@ import { skeleton } from "./skeleton.js";
 // Search keys only. These approximate a learner's spelling for retrieval.
 // Never display them as pronunciation, transcript text or translations.
 const mandarin = new Intl.Segmenter("zh-Hans", { granularity: "word" });
-export function lookupWords(text: string, language: Language): string[] {
+function lookupWords(text: string, language: Language): { start: number; end: number }[] {
   if (language === "zh") {
-    return Array.from(mandarin.segment(text), (part) => part.isWordLike ? part.segment : "").filter(Boolean);
+    return Array.from(mandarin.segment(text))
+      .filter(part => part.isWordLike)
+      .map(({ segment, index }) => ({ start: index, end: index + segment.length }));
   }
-  // Keep combining marks on their base character, split French elisions at
-  // the apostrophe so a hint like "ecole" can find "l’école".
-  return text.match(/[\p{L}\p{M}\p{N}\u200c\u200d]+/gu) ?? [];
+  // Keep combining marks, split French elisions so "ecole" finds "l’école".
+  return Array.from(text.matchAll(/[\p{L}\p{M}\p{N}\u200c\u200d]+/gu), match =>
+    ({ start: match.index, end: match.index + match[0].length }));
+}
+
+/** Bound expression length and preserve the exact spelling, spacing and
+ * punctuation of the source, even when the recogniser omits word spaces. */
+export function* lookupSpans(text: string, language: Language, hint: string): Generator<string> {
+  const words = lookupWords(text, language);
+  const count = language === "zh" ? 5 : Math.min(5, Math.max(2, lookupWords(hint, language).length));
+  for (let i = 0; i < words.length; i++) {
+    const { start, end } = words[i];
+    // ICU can segment 喝茶 as one word. Accept a hint for just 茶 too.
+    if (language === "zh" && end - start > 1) {
+      yield* text.slice(start, end).match(/\p{Script=Han}/gu) ?? [];
+    }
+    for (let j = i; j < words.length && j < i + count; j++) {
+      if (words[j].end - start > 64) break;
+      if (j > i && /[^\s'’‐-]/u.test(text.slice(words[j - 1].end, words[j].start))) break;
+      yield text.slice(start, words[j].end);
+    }
+  }
 }
 
 const devanagari: Record<string, string> = {
@@ -61,8 +82,11 @@ export function lookupKey(text: string, language: Language): string {
     // Most short vowels are absent in ordinary Arabic text. Preserve the
     // consonant sequence and refuse near matches to short keys downstream.
     const consonants = key.replace(/ai$|ee|ii/g, "y").replace(/oo|uu/g, "w").replace(/[aeiou]/g, "");
-    return consonants.length < 2 ? key.replace(/([aeiou])\1+/g, "$1") : consonants;
+    // Shadda (gemination) is often absent in the Arabic spelling.
+    return consonants.length < 2 ? key.replace(/([aeiou])\1+/g, "$1") : consonants.replace(/([a-z])\1+/g, "$1");
   }
+  // A final 儿 can be represented with an attached -r in the reading.
+  if (language === "zh") return key.replace(/([aeiou])er$/, "$1r");
   if (language === "hi") return key.replaceAll("w", "v").replace(/ay$/, "ai").replaceAll("ee", "i").replaceAll("oo", "u").replace(/([aiu])\1+/g, "$1");
   return key;
 }

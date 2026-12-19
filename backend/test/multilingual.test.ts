@@ -108,6 +108,12 @@ describe.each(Language.options)("end-to-end wire contract %s", (language) => {
 
 describe("multilingual lookup and abstention", () => {
   it.each([
+    ["zh", "饿", "è", "饿"], ["zh", "我没听懂", "wǒ méi tīngdǒng", "我没听懂"],
+    ["zh", "哪儿", "nǎr", "哪儿"], ["ar", "أمي", "ummī", "أمي"],
+    ["hi", "एक बार फिर", "ek baar phir", "एक बार फिर"], ["hi", "समझ नहीं आया", "samajh nahin aaya", "समझ नहीं आया"],
+    ["hi", "समझ में आई", "samajh mein aayi", "समझ में आई"],
+    ["fr", "encore une fois", "encore une fois", "encore une fois"],
+    ["fr", "je n’ai pas compris", "je n'ai pas compris", "je n’ai pas compris"],
     ["zh", "回家吃饭吧", "chi1 fan4", "吃饭"], ["zh", "你想喝茶吗？", "chá", "茶"],
     ["hi", "मुझे पानी चाहिए", "paani", "पानी"], ["hi", "चाय चाहिए", "chai", "चाय"],
     ["ar", "هل تريد الشاي؟", "shay", "الشاي"], ["ar", "مَرْحَبًا بك", "marhaba", "مَرْحَبًا"],

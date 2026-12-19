@@ -1,6 +1,6 @@
 import type { ExplainRequest, Explanation } from "../schemas.js";
 import { levenshtein } from "../text/skeleton.js";
-import { lookupKey, lookupWords } from "../text/lookup.js";
+import { lookupKey, lookupSpans } from "../text/lookup.js";
 
 /**
  * Phonetic candidate retrieval for "the word that sounded like X" questions.
@@ -11,7 +11,7 @@ import { lookupKey, lookupWords } from "../text/lookup.js";
  * here, deterministically. See docs/benchmarks/ExperimentLog.md, experiment G.
  */
 export interface Candidate {
-  /** The word or two-word span as the recogniser wrote it. */
+  /** The word or short expression as the recogniser wrote it. */
   surface: string;
   key: string;
   utterance: number;
@@ -44,21 +44,12 @@ export function findCandidates(req: Pick<ExplainRequest, "sounds_like" | "transc
   const best = new Map<string, Candidate>();
   const seen = new Set<string>();
   req.transcript.primary.forEach((segment, utterance) => {
-    const words = lookupWords(segment.text, language);
-    const spans: string[] = [...words];
-    // A learner can ask about just 茶 even when ICU segments 喝茶 as a word.
-    if (language === "zh") {
-      for (const word of words) {
-        if (word.length > 1) spans.push(...(word.match(/\p{Script=Han}/gu) ?? []));
-      }
-    }
-    for (let i = 0; i + 1 < words.length; i++) spans.push(`${words[i]} ${words[i + 1]}`);
-    for (const surface of spans) {
-      // Four alternatives plus the question must fit the clarification contract.
-      if (surface.length > 64 || seen.has(surface)) continue;
+    for (const surface of lookupSpans(segment.text, language, raw)) {
+      if (seen.has(surface)) continue;
       seen.add(surface);
       const key = lookupKey(surface, language);
-      if (key.length < 2 && !(language === "zh" && raw === surface)) continue;
+      // A one-vowel Mandarin syllable such as è (饿) can be a full word.
+      if (key.length < 2 && !(language === "zh" && /^\p{Script=Han}$/u.test(surface) && queries.includes(key))) continue;
       // Tamil and Malayalam support short partial hints. In languages
       // with character segmentation or omitted vowels avoid a prefix match
       // to every phrase beginning with the same syllable or consonants.
