@@ -20,6 +20,7 @@ enum ASRBench {
     struct Manifest: Codable {
         let dataset: String
         let source_label: String
+        let language: HeritageLanguage?
         let clips: [ManifestClip]
     }
 
@@ -51,6 +52,8 @@ enum ASRBench {
         let metadata: RunMetadata
         let dataset: String
         let sourceLabel: String
+        let language: HeritageLanguage
+        let manifestPath: String
         let locales: [String]
         let mode: String
         let inputMode: String
@@ -58,11 +61,16 @@ enum ASRBench {
         let results: [ClipResult]
     }
 
+    static func supportedLocale(_ id: String) async throws -> Locale {
+        guard SpeechTranscriber.isAvailable, let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: id)) else {
+            throw BenchmarkError("SpeechTranscriber does not support \(id) on this Mac")
+        }
+        return locale
+    }
+
     static func transcribe(url: URL, localeID: String) async throws -> Hypothesis {
         let start = DispatchTime.now().uptimeNanoseconds
-        guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: localeID)) else {
-            throw NSError(domain: "asr", code: 1, userInfo: [NSLocalizedDescriptionKey: "unsupported \(localeID)"])
-        }
+        let locale = try await supportedLocale(localeID)
         let transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [.alternativeTranscriptions], attributeOptions: [.audioTimeRange, .transcriptionConfidence])
         if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
             try await request.downloadAndInstall()
@@ -98,9 +106,11 @@ enum ASRBench {
     /// Loads a clip as 16 kHz mono floats, like a rewind snapshot.
     static func loadSnapshot(_ url: URL) throws -> AudioSnapshot {
         let file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)
-        let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))!
+        guard file.length > 0, let length = AVAudioFrameCount(exactly: file.length),
+              let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: length),
+              let channel = buffer.floatChannelData?[0] else { throw BenchmarkError("Invalid audio clip") }
         try file.read(into: buffer)
-        let samples = Array(UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength)))
+        let samples = Array(UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)))
         return AudioSnapshot(samples: samples, sampleRate: file.processingFormat.sampleRate)
     }
 
@@ -108,25 +118,30 @@ enum ASRBench {
     static func transcribe(snapshot: AudioSnapshot, localeID: String) async throws -> Hypothesis {
         let start = DispatchTime.now().uptimeNanoseconds
         guard !snapshot.isEmpty else { return Hypothesis(locale: localeID, text: "", meanConfidence: nil, minConfidence: nil, alternatives: [], latencyMs: 0) }
-        guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: localeID)) else {
-            throw NSError(domain: "asr", code: 1, userInfo: [NSLocalizedDescriptionKey: "unsupported \(localeID)"])
-        }
+        let locale = try await supportedLocale(localeID)
         let transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [.alternativeTranscriptions], attributeOptions: [.audioTimeRange, .transcriptionConfidence])
-        let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber])!
-        let source = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: snapshot.sampleRate, channels: 1, interleaved: false)!
-        let pcm = AVAudioPCMBuffer(pcmFormat: source, frameCapacity: AVAudioFrameCount(snapshot.samples.count))!
-        pcm.frameLength = AVAudioFrameCount(snapshot.samples.count)
-        snapshot.samples.withUnsafeBufferPointer { pcm.floatChannelData![0].update(from: $0.baseAddress!, count: $0.count) }
+        guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]),
+              let source = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: snapshot.sampleRate, channels: 1, interleaved: false),
+              let count = AVAudioFrameCount(exactly: snapshot.samples.count),
+              let pcm = AVAudioPCMBuffer(pcmFormat: source, frameCapacity: count),
+              let channel = pcm.floatChannelData?[0] else { throw BenchmarkError("Unavailable audio format for \(localeID)") }
+        pcm.frameLength = count
+        snapshot.samples.withUnsafeBufferPointer { channel.update(from: $0.baseAddress!, count: $0.count) }
         var input = pcm
         if format != source {
-            let converter = AVAudioConverter(from: source, to: format)!
-            let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(Double(pcm.frameLength) * format.sampleRate / source.sampleRate) + 1_024)!
+            let frames = (Double(pcm.frameLength) * format.sampleRate / source.sampleRate).rounded(.up) + 1_024
+            guard let converter = AVAudioConverter(from: source, to: format),
+                  let capacity = AVAudioFrameCount(exactly: frames),
+                  let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else {
+                throw BenchmarkError("Unable to convert audio for \(localeID)")
+            }
             nonisolated(unsafe) var consumed = false
             var err: NSError?
             converter.convert(to: out, error: &err) { _, status in
                 if consumed { status.pointee = .endOfStream; return nil }
                 consumed = true; status.pointee = .haveData; return pcm
             }
+            if let err { throw err }
             input = out
         }
         let analyzer = SpeechAnalyzer(modules: [transcriber])
@@ -158,14 +173,37 @@ enum ASRBench {
         )
     }
 
-    static func run(manifestPath: String, locales: [String], parallel: Bool, limit: Int?, inputMode: String = "file", vad: Bool = false) async throws {
+    static func run(_ options: ASROptions) async throws {
         let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).deletingLastPathComponent()
-        let manifest = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: root.appending(path: manifestPath)))
-        let clips = limit.map { Array(manifest.clips.prefix($0)) } ?? manifest.clips
+        let manifestURL = root.appending(path: options.manifestPath)
+        guard FileManager.default.fileExists(atPath: manifestURL.path) else {
+            throw BenchmarkError("Missing \(options.manifestPath). Generate the dataset first (see Benchmarks/README.md).")
+        }
+        let manifest = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: manifestURL))
+        let (language, locales) = try options.resolve(manifest)
+        let parallel = !options.sequential
+        let vad = options.vad
+        let inputMode = vad || options.buffer ? "buffer" : "file"
+        let clips = options.limit.map { Array(manifest.clips.prefix($0)) } ?? manifest.clips
+        for clip in clips where !FileManager.default.isReadableFile(atPath: root.appending(path: clip.path).path) {
+            throw BenchmarkError("Missing audio for \(clip.clip_id). Generate the dataset first.")
+        }
+        var resolved: [String] = []
+        for id in locales {
+            let locale = try await supportedLocale(id)
+            resolved.append(locale.identifier)
+            if inputMode == "buffer" {
+                let module = SpeechTranscriber(locale: locale, preset: .transcription)
+                guard await AssetInventory.status(forModules: [module]) == .installed else {
+                    throw BenchmarkError("Run asr in file mode first to install the \(id) model")
+                }
+            }
+        }
+        print("Testing \(language.displayName) with \(resolved.joined(separator: ", "))")
         let meta = RunMetadata.capture(
             benchmark: "asr",
             environment: "macOS on-device SpeechTranscriber; \(manifest.source_label)",
-            notes: ["locales: \(locales.joined(separator: ","))", "mode: \(parallel ? "parallel" : "sequential")", "input: \(inputMode)", "vad: \(vad)", "First clip includes model load (cold start)"]
+            notes: ["locales: \(locales.joined(separator: ","))", "resolved: \(resolved.joined(separator: ","))", "mode: \(parallel ? "parallel" : "sequential")", "input: \(inputMode)", "vad: \(vad)", "First clip includes model load (cold start)"]
         )
         var results: [ClipResult] = []
         for (i, clip) in clips.enumerated() {
@@ -195,7 +233,10 @@ enum ASRBench {
                         return out.sorted { $0.locale < $1.locale }
                     }
                 } else {
-                    for id in locales { hyps.append(try await (snap != nil ? transcribe(snapshot: snap!, localeID: id) : transcribe(url: url, localeID: id))) }
+                    for id in locales {
+                        if let snap { hyps.append(try await transcribe(snapshot: snap, localeID: id)) }
+                        else { hyps.append(try await transcribe(url: url, localeID: id)) }
+                    }
                 }
             } catch {
                 errorText = error.localizedDescription
@@ -203,10 +244,12 @@ enum ASRBench {
             let ms = Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6
             results.append(ClipResult(clipID: clip.clip_id, sentenceID: clip.sentence_id, condition: clip.condition, rate: clip.rate, snrDb: clip.snr_db, audioSeconds: audioSeconds, keptSeconds: keptSeconds, hypotheses: hyps, combinedLatencyMs: ms, error: errorText))
             if i % 25 == 0 || i == clips.count - 1 {
-                print("\(i + 1)/\(clips.count) \(clip.clip_id): \(hyps.first { $0.locale.hasPrefix("ta") }?.text ?? errorText ?? "") [\(Int(ms)) ms]")
+                print("\(i + 1)/\(clips.count) \(clip.clip_id): \(errorText == nil ? "completed" : "failed") [\(Int(ms)) ms]")
             }
         }
-        let report = Report(metadata: meta, dataset: manifest.dataset, sourceLabel: manifest.source_label, locales: locales, mode: parallel ? "parallel" : "sequential", inputMode: inputMode, vad: vad, results: results)
+        let report = Report(metadata: meta, dataset: manifest.dataset, sourceLabel: manifest.source_label, language: language, manifestPath: options.manifestPath, locales: locales, mode: parallel ? "parallel" : "sequential", inputMode: inputMode, vad: vad, results: results)
         print("Wrote \(try writeResult(report, category: "asr", runID: meta.runID).path)")
+        let failures = results.filter { $0.error != nil }.count
+        if failures > 0 { throw BenchmarkError("\(failures) of \(results.count) clips failed. See the raw run for errors.") }
     }
 }

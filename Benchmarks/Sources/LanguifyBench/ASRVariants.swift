@@ -11,10 +11,14 @@ enum ASRVariants {
         let finish: String
     }
 
-    static func run(path: String, iterations: Int) async throws {
+    static func run(path: String, localeID: String, iterations: Int) async throws {
         let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).deletingLastPathComponent()
         let url = root.appending(path: path)
-        let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "ta-IN"))!
+        let locale = try await ASRBench.supportedLocale(localeID)
+        let module = SpeechTranscriber(locale: locale, preset: .transcription)
+        guard await AssetInventory.status(forModules: [module]) == .installed else {
+            throw BenchmarkError("Run asr in file mode first to install the \(localeID) model")
+        }
         let variants: [Variant] = [
             Variant(name: "shipping (alts+time+conf), finalizeAndFinish", make: { SpeechTranscriber(locale: $0, transcriptionOptions: [], reportingOptions: [.alternativeTranscriptions], attributeOptions: [.audioTimeRange, .transcriptionConfidence]) }, finish: "finalizeAndFinish"),
             Variant(name: "no options, finalizeAndFinish", make: { SpeechTranscriber(locale: $0, transcriptionOptions: [], reportingOptions: [], attributeOptions: []) }, finish: "finalizeAndFinish"),
@@ -24,15 +28,15 @@ enum ASRVariants {
         ]
         for v in variants {
             var times: [Double] = []
-            var text = ""
+            var characters = 0
             for _ in 0..<iterations {
                 let start = DispatchTime.now().uptimeNanoseconds
                 let transcriber = v.make(locale)
                 let analyzer = SpeechAnalyzer(modules: [transcriber])
                 let file = try AVAudioFile(forReading: url)
-                let collector = Task { () throws -> String in
-                    var out = ""
-                    for try await r in transcriber.results where r.isFinal { out += String(r.text.characters) }
+                let collector = Task { () throws -> Int in
+                    var out = 0
+                    for try await r in transcriber.results where r.isFinal { out += r.text.characters.count }
                     return out
                 }
                 if v.finish == "throughEnd" {
@@ -41,11 +45,13 @@ enum ASRVariants {
                     try await analyzer.finalizeAndFinishThroughEndOfInput()
                 } else if let end = try await analyzer.analyzeSequence(from: file) {
                     try await analyzer.finalizeAndFinish(through: end)
+                } else {
+                    await analyzer.cancelAndFinishNow()
                 }
-                text = try await collector.value
+                characters = try await collector.value
                 times.append(Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6)
             }
-            print(String(format: "%-48@ p50 %6.1f ms  min %6.1f  | %@", v.name as NSString, percentile(Array(times.dropFirst()), 50), times.dropFirst().min() ?? 0, text as NSString))
+            print(String(format: "%-48@ p50 %6.1f ms  min %6.1f  | %d characters", v.name as NSString, percentile(Array(times.dropFirst()), 50), times.dropFirst().min() ?? 0, characters))
         }
     }
 }
