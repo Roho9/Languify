@@ -4,7 +4,7 @@ import { LANGUAGE_NAMES, type Language, type ExplainInput, type ExplainRequest, 
 // requests and can be prompt-cached. Everything request-specific goes in the
 // user turn.
 
-export const PROMPT_VERSION = "2026-12-19.2";
+export const PROMPT_VERSION = "2026-12-23.1";
 
 // All guidance is selected from the validated wire code, never a free-form
 // language name. Apply the same writing convention on every tutor surface.
@@ -65,7 +65,7 @@ Content rules:
 
 spoken_summary may be read aloud during a conversation. Make it one or two short English sentences, under 40 words, naturally spoken, no lists, no native script. Lead with the meaning. Keep the spoken meaning consistent with the displayed card. In detailed mode, it can be up to 70 words, and the other fields should be fuller.`;
 
-export function explainUserTurn(req: ExplainInput): string {
+export function explainUserTurn(req: ExplainInput, compactFields?: string[]): string {
   const lang = LANGUAGE_NAMES[req.language];
   const fmt = (segments: ExplainRequest["transcript"]["primary"]) =>
     segments.length === 0
@@ -103,7 +103,14 @@ export function explainUserTurn(req: ExplainInput): string {
     parts.push(`Earlier you asked: "${data(req.clarification.question)}". The learner chose: "${data(req.clarification.chosen_option)}". Answer about that choice.`);
   }
   parts.push(`Learner's question: ${data(req.question)}`);
-  if (req.kind === "respond") {
+  if (compactFields) {
+    if (compactFields.includes("reading") && req.transcript.primary.some(segment =>
+        /^[\p{Script=Latin}\p{M}\p{N}\p{P}\s]+$/u.test(segment.text))) {
+      parts.push("Write source in the native script even for romanized speech. Keep the reading aligned with the words as heard. Use the primary transcript for meaning and polarity. If unsure, return review.");
+    }
+    parts.push('If the transcript is English only, return {"answer":"absent"}. Otherwise fill the answer object with ' +
+      compactFields.join(", ") + ". Keep each field brief.");
+  } else if (req.kind === "respond") {
     const count = req.detail_level === "concise" ? "exactly one reply" : "one to three replies";
     parts.push(`If answering how to respond, fill heard and put ${count} in suggested_replies. Each needs native_script, transliteration and english. Match the learner's intended response. If the meaning or intent is ambiguous, ask for clarification instead of deciding for them.`);
   }

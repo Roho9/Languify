@@ -34,6 +34,11 @@ const app = await buildApp({
   aiLimiter: config.AI_MAX_CONCURRENCY > 0 ? new ConcurrencyLimiter(config.AI_MAX_CONCURRENCY, config.AI_MAX_QUEUE, config.AI_MAX_QUEUE_WAIT_MS) : undefined,
 });
 
+if (config.OLLAMA_PRELOAD === "true" && ai.prewarm) {
+  try { await ai.prewarm(); }
+  catch { app.log.warn("Local model preload failed. The first request will load it on demand."); }
+}
+
 const sweep = setInterval(() => {
   try { store.sweep(); } catch { app.log.error("database cleanup failed"); }
 }, 3_600_000).unref();

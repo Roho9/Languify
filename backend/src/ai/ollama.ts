@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { COMPACT_SYSTEM, compactSchema, expandAnswer } from "./compact.js";
 import {
   Explanation,
   Lesson,
@@ -30,6 +31,8 @@ export interface OllamaOptions {
   timeoutMs: number;
   /** How long Ollama keeps the model in memory between requests. */
   keepAlive: string;
+  /** The full schema remains available for paired evaluation and rollback. */
+  rewindMode?: "compact" | "full";
 }
 
 /**
@@ -45,8 +48,37 @@ export class OllamaLanguageAI implements LanguageAI {
     private readonly fetchImpl: typeof fetch = fetch,
   ) {}
 
+  /** An empty chat loads installed weights before the first question. No
+   * conversation, authentication data or generated answer is involved. */
+  async prewarm(): Promise<void> {
+    const url = new URL("/api/chat", this.options.baseUrl);
+    if (!["127.0.0.1", "[::1]"].includes(url.hostname) || this.options.keepAlive === "0") return;
+    const response = await this.fetchImpl(url, {
+      method: "POST", redirect: "error", signal: AbortSignal.timeout(Math.min(this.options.timeoutMs, 15_000)),
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model: this.options.model, stream: false, keep_alive: this.options.keepAlive, messages: [] }),
+    });
+    if (!response.ok || (await response.json()).done !== true) {
+      throw new AIProviderError("ollama preload failed", "unavailable");
+    }
+  }
+
   async explain(req: ExplainInput): Promise<Explanation> {
-    const result = await this.call(EXPLAIN_SYSTEM, explainUserTurn(req), Explanation, req.detail_level === "detailed" ? 1_400 : 800);
+    const signal = AbortSignal.timeout(this.options.timeoutMs);
+    const schema = this.options.rewindMode === "full" ? undefined : compactSchema(req);
+    if (schema) {
+      try {
+        const compact = await this.call(COMPACT_SYSTEM, explainUserTurn(req, Object.keys(schema.shape.answer.options[0].shape)), schema, 480, signal, 0);
+        const explanation = expandAnswer(req, compact);
+        if (explanation) return explanation;
+      } catch (error) {
+        // One fallback for an invalid generation only. Never retry a network
+        // error, model timeout or overload, or extend the request deadline.
+        if (!(error instanceof AIProviderError && error.kind === "invalid_output")) throw error;
+      }
+      if (signal.aborted) throw new AIProviderError("ollama timeout", "timeout");
+    }
+    const result = await this.call(EXPLAIN_SYSTEM, explainUserTurn(req), Explanation, req.detail_level === "detailed" ? 1_400 : 800, signal);
     const problem = checkExplanation(result);
     if (problem) throw new AIProviderError(`explanation failed validation: ${problem}`, "invalid_output");
     return validateScripts(result, req.language);
@@ -70,21 +102,22 @@ export class OllamaLanguageAI implements LanguageAI {
    * the cap keeps every call inside the request timeout. A truncated answer
    * fails validation and is reported, never shown.
    */
-  private async call<T extends z.ZodType>(system: string, user: string, schema: T, maxTokens: number): Promise<z.infer<T>> {
+  private async call<T extends z.ZodType>(system: string, user: string, schema: T, maxTokens: number,
+    signal: AbortSignal = AbortSignal.timeout(this.options.timeoutMs), temperature = 0.2): Promise<z.infer<T>> {
     let response: Response;
     try {
       response = await this.fetchImpl(new URL("/api/chat", this.options.baseUrl), {
         method: "POST",
         redirect: "error",
         headers: { "content-type": "application/json" },
-        signal: AbortSignal.timeout(this.options.timeoutMs),
+        signal,
         body: JSON.stringify({
           model: this.options.model,
           stream: false,
           keep_alive: this.options.keepAlive,
           format: z.toJSONSchema(schema),
           // Low temperature: explanations should be stable, not creative.
-          options: { temperature: 0.2, num_predict: maxTokens },
+          options: { temperature, num_predict: maxTokens },
           messages: [
             { role: "system", content: system },
             { role: "user", content: user },
@@ -113,6 +146,7 @@ export class OllamaLanguageAI implements LanguageAI {
     } catch (error) {
       if (error instanceof AIProviderError) throw error;
       if (error instanceof DOMException && ["TimeoutError", "AbortError"].includes(error.name)) throw new AIProviderError("ollama timeout", "timeout");
+      if (!(error instanceof SyntaxError)) throw new AIProviderError("ollama response interrupted", "unavailable");
       throw new AIProviderError("ollama returned invalid JSON", "invalid_output");
     }
     const parsed = schema.safeParse(content);

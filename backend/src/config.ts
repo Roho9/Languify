@@ -19,6 +19,8 @@ const Env = z.object({
   // generating answers the phone has already abandoned.
   OLLAMA_TIMEOUT_MS: z.coerce.number().int().positive().max(55_000).default(55_000),
   OLLAMA_KEEP_ALIVE: z.string().default("30m"),
+  OLLAMA_REWIND_MODE: z.enum(["compact", "full"]).default("compact"),
+  OLLAMA_PRELOAD: z.enum(["true", "false"]).default("true"),
   // Zero disables the limiter for development only.
   AI_MAX_CONCURRENCY: z.coerce.number().int().min(0).max(256).default(1),
   AI_MAX_QUEUE: z.coerce.number().int().min(0).max(256).default(2),

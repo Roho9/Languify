@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { loadConfig } from "../src/config.js";
 import { smokeError } from "../bench/multilingual-error.js";
 import { OllamaLanguageAI } from "../src/ai/ollama.js";
 import { AIProviderError } from "../src/ai/provider.js";
@@ -15,7 +16,7 @@ function fakeFetch(respond: (body: any) => Response | Promise<Response>) {
   return { impl, calls };
 }
 
-const options = { baseUrl: "http://ollama.test", model: "gemma3:27b", timeoutMs: 1_000, keepAlive: "30m" };
+const options = { rewindMode: "full" as const, baseUrl: "http://ollama.test", model: "gemma3:27b", timeoutMs: 1_000, keepAlive: "30m" };
 
 const request: ExplainRequest = {
   language: "ta",
@@ -115,5 +116,45 @@ describe("OllamaLanguageAI", () => {
     const impl = (async (_url: URL, init?: RequestInit) =>
       new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason)))) as unknown as typeof fetch;
     await expect(new OllamaLanguageAI({ ...options, timeoutMs: 20 }, impl).explain(request)).rejects.toMatchObject({ kind: "timeout" });
+  });
+});
+
+describe("model residency", () => {
+  const local = { ...options, baseUrl: "http://127.0.0.1:11434" };
+
+  it("only sends an empty, bounded chat to the local server", async () => {
+    const ai = new OllamaLanguageAI(local, async (url, init) => {
+      expect(String(url)).toBe(local.baseUrl + "/api/chat");
+      expect(init?.redirect).toBe("error");
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      expect(JSON.parse(String(init?.body))).toEqual({
+        model: options.model, messages: [], stream: false, keep_alive: options.keepAlive,
+      });
+      return Response.json({ done: true, done_reason: "load" });
+    });
+    await ai.prewarm();
+  });
+
+  it("does not preload remote models or request unloading", async () => {
+    const { impl, calls } = fakeFetch(() => Response.json({ done: true }));
+    await new OllamaLanguageAI(options, impl).prewarm();
+    await new OllamaLanguageAI({ ...local, keepAlive: "0" }, impl).prewarm();
+    expect(calls).toHaveLength(0);
+  });
+
+  it("reports an unsuccessful preload without preventing the next question", async () => {
+    const { impl, calls } = fakeFetch(body => body.messages.length ? reply(answer) : Response.json({ done: false }));
+    const ai = new OllamaLanguageAI(local, impl);
+    await expect(ai.prewarm()).rejects.toMatchObject({ kind: "unavailable" });
+    expect(await ai.explain(request)).toEqual(answer);
+    expect(calls).toHaveLength(2);
+  });
+
+  it("accepts independent switches for rollback and lazy loading", () => {
+    const env = { LANGUIFY_TOKEN_SECRET: "a".repeat(32) };
+    expect(loadConfig(env)).toMatchObject({ OLLAMA_PRELOAD: "true", OLLAMA_REWIND_MODE: "compact" });
+    const flags = { OLLAMA_PRELOAD: "false", OLLAMA_REWIND_MODE: "full" };
+    expect(loadConfig({ ...env, ...flags })).toMatchObject(flags);
+    expect(() => loadConfig({ ...env, OLLAMA_REWIND_MODE: "invalid" })).toThrow();
   });
 });

@@ -8,6 +8,7 @@ import type { SuggestionsResponse } from "../schemas.js";
  * another class against this interface, nothing else changes.
  */
 export interface LanguageAI {
+  prewarm?(): Promise<void>;
   explain(req: ExplainInput): Promise<Explanation>;
   tutorTurn(req: TutorRequest): Promise<TutorResponse>;
   suggestions(req: SuggestionsRequest): Promise<z.infer<typeof SuggestionsResponse>>;

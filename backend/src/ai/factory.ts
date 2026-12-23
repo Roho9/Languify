@@ -13,6 +13,7 @@ export function createLanguageAI(config: Config): LanguageAI {
         model: config.OLLAMA_MODEL,
         timeoutMs: config.OLLAMA_TIMEOUT_MS,
         keepAlive: config.OLLAMA_KEEP_ALIVE,
+        rewindMode: config.OLLAMA_REWIND_MODE,
       });
     case "claude":
       // Resolves ANTHROPIC_API_KEY (or an `ant auth login` profile) from the environment.
