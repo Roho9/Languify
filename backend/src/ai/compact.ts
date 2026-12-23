@@ -74,12 +74,48 @@ export function compactSchema(req: ExplainInput): Schema | undefined {
 
 const canonical = (value: string) => value.normalize("NFC").toLowerCase().replace(/[\p{P}\s]/gu, "");
 
+// For a complete quote, keep word boundaries, elisions and internal punctuation.
+// A recognizer may omit the sentence marks or use a different apostrophe.
+const quote = (s: string) => s.normalize("NFC").trim().toLowerCase().replaceAll("’", "'")
+  .replace(/^[¿¡]|[.?!。！？؟।…]+$/gu, "").trim().replace(/\s+/gu, " ");
+
+// Phonetic keys omit numbers. Compare the same digit groups in the transcript,
+// the reading and the native quote, including their order and separators.
+const numerals = "٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹०१२३४५६७८९௦௧௨௩௪௫௬௭௮௯൦൧൨൩൪൫൬൭൮൯";
+function numbers(s: string) {
+  return s.normalize("NFKC").replace(/[٠-٩۰-۹०-९௦-௯൦-൯]/gu, c => String(numerals.indexOf(c) % 10))
+    .replaceAll("٫", ".").replaceAll("٬", ",").replaceAll("−", "-")
+    .match(/[+-]?\p{N}+(?:[.,:/-]\p{N}+)*/gu)?.join(" ");
+}
+
+// These common negative markers can only trigger a full review. Matching
+// one never establishes meaning or supplies a translation. A correct Latin
+// reading alone cannot justify a native quote that drops the negative.
+const negation: Partial<Record<ExplainInput["language"], [RegExp, RegExp]>> = {
+  hi: [/\b(?:nahi+n?|naheen?|mat)\b/u, /(?<![\p{L}\p{M}])(?:नहीं|नही|नहिं|मत)(?![\p{L}\p{M}])/u],
+  ta: [/(?:illai?|ve+n[dt]?a+m)\b/u, /(?:(?:இ|வி)ல்லை?|வேண(?:்ட)?ாம்)(?![\p{L}\p{M}])/u],
+  ml: [/(?:illa|alla|venda)\b/u, /(?:ല്ല|വേണ്ട)(?![\p{L}\p{M}])/u],
+  ar: [/\b(?:lam|lan|laa?|laysa)\b/u, /(?<!\p{L})(?:لم|لن|لا|ليس)(?!\p{L})/u],
+  zh: [/(?<!\p{L})(?:bu|bù|bú|mei|méi|meiyou|méiyǒu)(?!\p{L})/u, /[不没沒]/u],
+};
+
+function consistentNegation(language: ExplainInput["language"], text: string, native: string) {
+  const markers = negation[language];
+  if (!markers) return true;
+  // Keep the tone distinction between méi (not) and měi (each).
+  const latin = language === "zh" ? text : text.normalize("NFD").replace(/\p{M}/gu, "");
+  // A short colloquial Tamil negative can end in -ala. The converse is
+  // unsafe: the same final letter occurs in ordinary words like நல்ல.
+  if (language === "ta" && /ala$/u.test(latin)) return /லை?$/u.test(native);
+  return markers[0].test(latin) === markers[1].test(native.replace(/[\u064B-\u0652]/gu, ""));
+}
+
 // A well-formed source in the right script is insufficient. Check it against
 // a whole recognized sentence so that dropping a negation, swapping speakers
 // or translating English into the selected script cannot create a new quote.
 function supportedSource(req: ExplainInput, source: string, reading?: string) {
-  const key = canonical(source);
-  if (!key) return false;
+  const key = quote(source);
+  if (!canonical(key)) return false;
   const segments = req.transcript.primary.filter(s => s.text.trim());
   const relevant = req.phonetic_match ? [req.transcript.primary[req.phonetic_match.utterance]] :
     req.kind === "gist" ? segments : segments.slice(-1);
@@ -88,12 +124,15 @@ function supportedSource(req: ExplainInput, source: string, reading?: string) {
     const sentences = segment.text.trim().split(/(?<=[.?!])\s+|(?<=[。！？؟।])\s*/u);
     const candidates = req.kind === "gist" || req.phonetic_match ? sentences : sentences.slice(-1);
     return candidates.some(text => {
-      if (key === canonical(text)) return true;
+      const original = quote(text);
+      const digits = numbers(text);
+      const spokenDigits = reading ? numbers(reading) : undefined;
+      // Readings may spell out a number. When both forms contain digits
+      // they must agree even if the model copied the native quote exactly.
+      if (key === original) return !digits || !spokenDigits || digits === spokenDigits;
       if (!reading || /[^\p{Script=Latin}\p{M}\p{N}\p{P}\s]/u.test(text)) return false;
-      // Search keys omit numbers. Never treat a changed time or count as
-      // equivalent only because the surrounding sounds are the same.
-      const digits = (value: string) => value.match(/\p{N}+/gu)?.join(" ");
-      if (digits(text) !== digits(reading)) return false;
+      if (digits !== spokenDigits || digits !== numbers(source)) return false;
+      if (!consistentNegation(req.language, original, key)) return false;
       const recognized = lookupKey(text, req.language);
       return !!recognized && recognized === lookupKey(reading, req.language);
     });
