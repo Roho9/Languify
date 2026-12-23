@@ -27,7 +27,7 @@ struct FamilyRewindTests {
                 for kind in [RewindQuestionKind.sentence, .gist, .respond, .word] {
                     var input = request(language, text, kind: kind, hint: kind == .word ? example.focus.transliteration : nil)
                     if kind == .respond { input.question = "How would I respond in \(language.displayName)?" }
-                    if !example.supportsStandaloneRewind {
+                    if example.rewindUse == .requiresContext {
                         #expect(FamilyRewind.explanation(for: input) == nil)
                         continue
                     }
@@ -57,7 +57,7 @@ struct FamilyRewindTests {
     @Test func aPracticeSceneCannotResolveAmbiguousTenseOrPronunciation() {
         let excluded: Set<String> = ["¿Qué llevamos a la fiesta?", "أين أنت؟", "كيف كان يومك؟"]
         let lessons = HeritageLanguage.allCases.flatMap { ReplyPractice.examples(in: $0) }
-        #expect(Set(lessons.filter { !$0.supportsStandaloneRewind }.map(\.question.nativeScript)) == excluded)
+        #expect(Set(lessons.filter { $0.rewindUse == .requiresContext }.map(\.question.nativeScript)) == excluded)
 
         // Even perfect recognition or an explicit focus word cannot tell us
         // whether the lesson's scene is the one the user actually heard.
@@ -71,6 +71,27 @@ struct FamilyRewindTests {
                 input.transcript.primary[0].confidence = 1
                 #expect(FamilyRewind.explanation(for: input) == nil)
             }
+        }
+    }
+
+    @Test(arguments: HeritageLanguage.allCases)
+    func wordLookupsUseOnlyTheFocusCueAndHeardQuestion(_ language: HeritageLanguage) throws {
+        let validator = ExplanationValidator(language: language)
+        for example in ReplyPractice.examples(in: language) {
+            guard case let .standalone(cue) = example.rewindUse else { continue }
+            let question = example.question.nativeScript
+            let input = request(language, question, kind: .word, hint: example.focus.transliteration)
+            let raw = try #require(FamilyRewind.explanation(for: input))
+            let answer = try validator.validate(raw).explanation
+            let item = try #require(answer.items.first)
+            #expect(item.pronunciationHint == cue)
+            #expect(cue.contains(example.focus.transliteration))
+            #expect(cue.count <= 80)
+            #expect(!cue.contains(example.note))
+            #expect(item.usageNote == nil)
+            #expect(item.example == example.question)
+            #expect(answer.suggestedReplies.isEmpty)
+            #expect(answer.spokenSummary == "\(example.focus.transliteration) means \(example.focus.english)")
         }
     }
 

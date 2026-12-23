@@ -15,7 +15,8 @@ public enum FamilyRewind {
 
         let key = normalized(primary.text)
         let matches = catalog[request.language]?.filter { $0.forms.contains(key) } ?? []
-        guard matches.count == 1, let match = matches.first, match.example.supportsStandaloneRewind,
+        guard matches.count == 1, let match = matches.first,
+              case let .standalone(pronunciation) = match.example.rewindUse,
               primary.alternatives.allSatisfy({ match.forms.contains(normalized($0)) }),
               match.accepts(request) else { return nil }
 
@@ -41,8 +42,7 @@ public enum FamilyRewind {
             answer.spokenSummary = "\(word.transliteration) means \(word.english)"
             answer.items = [VocabularyExplanation(
                 nativeScript: word.nativeScript, transliteration: word.transliteration, englishMeaning: word.english,
-                contextualMeaning: word.english, pronunciationHint: "",
-                usageNote: "From the Family replies exercise. \(example.note)", example: q
+                contextualMeaning: word.english, pronunciationHint: pronunciation, example: q
             )]
         }
         return answer
