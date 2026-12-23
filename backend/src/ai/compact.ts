@@ -8,7 +8,7 @@ import { AIProviderError, validateScripts } from "./provider.js";
 // The public response, script checks and meaning checks remain unchanged.
 const field = z.string().trim().min(1).max(1000);
 const reading = { reading: field };
-const term = { word: field, meaning: field, context: field, cue: field,
+const term = { word: field, meaning: field, context: field, pronunciation_hint: field,
   register: z.enum(["informal", "neutral", "formal", "unknown"]) };
 const reply = { reply: field, english: field };
 const phrase = { sentenceNative: field, translation: field };
@@ -37,7 +37,7 @@ export function compactSystem(kind: ExplainInput["kind"]): string {
   switch (kind) {
     case "word":
       return compactIntro + `
-word = exact requested word within sentenceNative. pronunciation = its Latin reading. meaning = short English gloss. context = what it means here. cue = a concrete sound or tone tip in English without comparisons. Mark register as used here. Give a short natural example with the same word, reading and English translation.`;
+word = exact requested word within sentenceNative. pronunciation = its Latin reading. meaning = short English gloss. context = what it means here. pronunciation_hint = one precise instruction in English for pronouncing the actual word. Identify a vowel, consonant, stress or tone in that word. No object sounds, mnemonics or rhymes. Mark register as used here. Give a short natural example with the same word, reading and English translation.`;
     case "respond":
       return compactIntro + `
 Give one short reply in the selected language matching the learner's intent, replyReading in Latin letters and english as a natural translation. Avoid gender assumptions and slash alternatives.`;
@@ -184,7 +184,7 @@ export function expandAnswer(req: ExplainInput, result: Result): Explanation | u
       const reading = "pronunciation" in a ? a.pronunciation : a.word;
       e.spoken_summary = reading + " means " + a.meaning;
       e.items = [{ native_script: a.word, transliteration: reading, english_meaning: a.meaning,
-        contextual_meaning: a.context, pronunciation_hint: a.cue, register: a.register,
+        contextual_meaning: a.context, pronunciation_hint: a.pronunciation_hint, register: a.register,
         example: { native_script: a.example, transliteration: "exampleReading" in a ? a.exampleReading : a.example, english: a.exampleEnglish },
         part_of_speech: null, usage_note: null, cultural_note: null, regional_note: null, related: [] }];
     } else if ("reply" in a) {

@@ -51,7 +51,7 @@ describe.each(Language.options)("compact Rewind in %s", language => {
     const reading = latin ? c.target : c.request.sounds_like;
     const answer = {
       sentenceNative: question, translation: "Where is the key?", word: c.target, meaning: "key",
-      context: "The key someone is looking for.", cue: "Listen for the first vowel.", register: "neutral",
+      context: "The key someone is looking for.", pronunciation_hint: "Listen for the first vowel.", register: "neutral",
       example: question, exampleEnglish: "Where is the key?",
       ...(!latin && { reading: keyReading, pronunciation: reading, exampleReading: keyReading }),
     };
@@ -66,10 +66,12 @@ describe.each(Language.options)("compact Rewind in %s", language => {
     expect(explanation.items).toHaveLength(1);
     expect(explanation.items[0]).toMatchObject({
       native_script: c.target, transliteration: reading, english_meaning: "key",
-      contextual_meaning: answer.context, pronunciation_hint: answer.cue, register: "neutral",
+      contextual_meaning: answer.context, pronunciation_hint: answer.pronunciation_hint, register: "neutral",
       example: { native_script: question, transliteration: keyReading, english: answer.exampleEnglish },
     });
     expect(explanation.spoken_summary).toContain("key");
+    expect(calls[0].messages[0].content).toContain("pronouncing the actual word");
+    expect(calls[0].messages[1].content).toContain("pronunciation_hint");
   });
 
   it("preserves a single speakable reply, spelling, reading and gloss", async () => {
@@ -241,10 +243,10 @@ describe("compact routing and fallback", () => {
     const { request } = fixture("es", "dinner");
     const input = { ...request, sounds_like: undefined, question: "What did that last word mean?" };
     const phrase = { sentenceNative: request.transcript.primary[0].text, translation: "What do you want to drink?",
-      word: "quieres", meaning: "you want", context: "What you want to drink", cue: "Stress the first syllable.",
+      word: "quieres", meaning: "you want", context: "What you want to drink", pronunciation_hint: "Stress the first syllable.",
       register: "informal", example: "¿Quieres té?", exampleEnglish: "Do you want tea?" };
     const { ai, calls } = scripted([compact(phrase), model(uncertain), compact({ ...phrase, word: "tomar",
-      meaning: "to drink", cue: "Stress the last syllable.", example: "¿Quieres tomar té?" })]);
+      meaning: "to drink", pronunciation_hint: "Stress the last syllable.", example: "¿Quieres tomar té?" })]);
     expect(await ai.explain(input)).toEqual(uncertain);
     expect((await ai.explain(input)).items[0].native_script).toBe("tomar");
     expect(calls).toHaveLength(3);
@@ -262,7 +264,7 @@ describe("compact routing and fallback", () => {
   it("never accepts an answer for a different word that happens to be in the same sentence", async () => {
     const input = fixture("es", "word").request;
     const wrong = { sentenceNative: input.transcript.primary[0].text, translation: "Where is the key?",
-      word: "dónde", meaning: "where", context: "Asks for a location.", cue: "Stress the first syllable.",
+      word: "dónde", meaning: "where", context: "Asks for a location.", pronunciation_hint: "Stress the first syllable.",
       register: "neutral", example: "¿Dónde estás?", exampleEnglish: "Where are you?" };
     const { ai, calls } = scripted([compact(wrong), model({ ...uncertain, kind: "word" })]);
     const { explanation } = await explainWithRetrieval(ai, input, retrieve(input));
