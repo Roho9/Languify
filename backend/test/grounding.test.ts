@@ -8,7 +8,7 @@ import type { Language } from "../src/schemas.js";
 function check(language: Language, text: string, native_script: string, reading?: string) {
   const request = fixture(language, "sentence").request;
   request.transcript.primary[0].text = text;
-  const answer = { native_script, translation: "Synthetic gloss." };
+  const answer = { sentenceNative: native_script, translation: "Synthetic gloss." };
   return expandAnswer(request, compactSchema(request)!.parse({ answer: { ...answer, reading } }));
 }
 

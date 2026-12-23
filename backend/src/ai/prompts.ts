@@ -4,7 +4,7 @@ import { LANGUAGE_NAMES, type Language, type ExplainInput, type ExplainRequest, 
 // requests and can be prompt-cached. Everything request-specific goes in the
 // user turn.
 
-export const PROMPT_VERSION = "2026-12-23.3";
+export const PROMPT_VERSION = "2026-12-23.4";
 
 // All guidance is selected from the validated wire code, never a free-form
 // language name. Apply the same writing convention on every tutor surface.
@@ -106,10 +106,10 @@ export function explainUserTurn(req: ExplainInput, compactFields?: string[]): st
   if (compactFields) {
     if (compactFields.includes("reading") && req.transcript.primary.some(segment =>
         /^[\p{Script=Latin}\p{M}\p{N}\p{P}\s]+$/u.test(segment.text))) {
-      parts.push("Convert romanized speech to " + lang + " script for native_script. Use Latin spelling only for reading and any mixed English words. Preserve negation from the primary transcript even if alternatives disagree.");
+      parts.push("Convert romanized speech to " + lang + " script for sentenceNative. Use Latin spelling only for reading and any mixed English words. Preserve negation from the primary transcript even if alternatives disagree.");
     }
     if (req.kind === "respond") {
-      parts.push("Choose an everyday, gender-neutral reply. Use natural spoken English for its translation, including yes or no when requested. Avoid literal sentence fragments.");
+      parts.push("Copy the original question exactly into sentenceNative, preserving the speaker and listener. For an acceptance or refusal give a short, polite, gender-neutral equivalent of 'Yes, please' or 'No, thanks' as requested. Do not invent the learner’s preferences. Use natural spoken English for the reply’s meaning.");
     }
     parts.push('If the transcript is English only, return {"answer":"absent"}. Otherwise fill the answer object with ' +
       compactFields.join(", ") + ". Keep each field brief.");
