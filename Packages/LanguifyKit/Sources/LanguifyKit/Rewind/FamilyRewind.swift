@@ -15,7 +15,7 @@ public enum FamilyRewind {
 
         let key = normalized(primary.text)
         let matches = catalog[request.language]?.filter { $0.forms.contains(key) } ?? []
-        guard matches.count == 1, let match = matches.first,
+        guard matches.count == 1, let match = matches.first, match.example.supportsStandaloneRewind,
               primary.alternatives.allSatisfy({ match.forms.contains(normalized($0)) }),
               match.accepts(request) else { return nil }
 

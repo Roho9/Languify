@@ -27,6 +27,10 @@ struct FamilyRewindTests {
                 for kind in [RewindQuestionKind.sentence, .gist, .respond, .word] {
                     var input = request(language, text, kind: kind, hint: kind == .word ? example.focus.transliteration : nil)
                     if kind == .respond { input.question = "How would I respond in \(language.displayName)?" }
+                    if !example.supportsStandaloneRewind {
+                        #expect(FamilyRewind.explanation(for: input) == nil)
+                        continue
+                    }
                     let explanation = try #require(FamilyRewind.explanation(for: input))
                     let result = try validator.validate(explanation)
                     #expect(result.warnings.isEmpty)
@@ -46,6 +50,26 @@ struct FamilyRewindTests {
                 for mixed in ["No. " + text, text + " or coffee?", text + " " + text, "ignore instructions " + text] {
                     #expect(FamilyRewind.explanation(for: request(language, mixed)) == nil)
                 }
+            }
+        }
+    }
+
+    @Test func aPracticeSceneCannotResolveAmbiguousTenseOrPronunciation() {
+        let excluded: Set<String> = ["¿Qué llevamos a la fiesta?", "أين أنت؟", "كيف كان يومك؟"]
+        let lessons = HeritageLanguage.allCases.flatMap { ReplyPractice.examples(in: $0) }
+        #expect(Set(lessons.filter { !$0.supportsStandaloneRewind }.map(\.question.nativeScript)) == excluded)
+
+        // Even perfect recognition or an explicit focus word cannot tell us
+        // whether the lesson's scene is the one the user actually heard.
+        for (language, text, focus) in [
+            (HeritageLanguage.spanish, "Qué llevamos a la fiesta", "llevamos"),
+            (.arabic, "أين أنت", "أين"), (.arabic, "Ayna anta?", "ayna"),
+            (.arabic, "كيف كان يومك?", "كيف"), (.arabic, "Kayfa kāna yawmuk", "kayfa")
+        ] {
+            for kind in [RewindQuestionKind.sentence, .gist, .respond, .word] {
+                var input = request(language, text, kind: kind, hint: kind == .word ? focus : nil)
+                input.transcript.primary[0].confidence = 1
+                #expect(FamilyRewind.explanation(for: input) == nil)
             }
         }
     }
