@@ -278,6 +278,36 @@ struct LiveRewindServiceTests {
         #expect(h.service.recentAnswers.isEmpty)
     }
 
+    @Test func aLateModelRequestCannotReplaceTheNewerLocalAnswer() async throws {
+        StubURLProtocol.handler = { _ in (200, Fixtures.explanationJSON()) }
+        let gate = TranscriptionGate()
+        let h = RewindHarness(transcriber: gate)
+        let first = Task {
+            defer { gate.requestEnded() }
+            return await h.service.ask(RewindQuery(question: "q", kind: .word, speakAnswer: false))
+        }
+        #expect(await gate.waitForStart())
+        defer { gate.finish() }
+        let example = try #require(ReplyPractice.examples(in: .malayalam).first)
+        let segment = TranscriptSegment(text: example.question.nativeScript, start: 0, end: 2, confidence: 0.98)
+        let query = RewindQuery(question: RewindQuestionKind.sentence.defaultQuestion, kind: .sentence,
+                                transcript: RewindTranscript(languageCode: "ml", primary: [segment], english: [], windowSeconds: 30),
+                                speakAnswer: false, sessionID: h.service.sessionID)
+        let newer = await h.service.ask(query)
+        guard case .answered(let answer) = newer, answer.isLocal else {
+            Issue.record("Expected the authored answer")
+            return
+        }
+        gate.finish()
+        guard case .answered = await first.value else {
+            Issue.record("Expected the earlier request to finish")
+            return
+        }
+        #expect(h.service.latestOutcome == newer)
+        #expect(h.service.recentAnswers.count == 2)
+        #expect(!h.service.isWorking)
+    }
+
     @Test func stoppedTranscriptionCannotUploadOrRestoreHistory() async {
         let gate = TranscriptionGate()
         let h = RewindHarness(transcriber: gate)

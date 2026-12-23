@@ -173,6 +173,10 @@ private struct AnswerSnippet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if answer.isLocal {
+                Label("Family replies on this iPhone", systemImage: "iphone")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             if let item = answer.explanation.items.first {
                 Text(item.transliteration).font(.title2.weight(.semibold))
                 if !item.nativeScript.isEmpty && item.nativeScript != item.transliteration { Text(item.nativeScript).font(.title3) }

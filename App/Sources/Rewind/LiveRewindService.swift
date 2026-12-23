@@ -98,6 +98,9 @@ final class LiveRewindService {
     private(set) var latestOutcome: RewindOutcome?
     private(set) var latestQuery: RewindQuery?
     private(set) var sessionID = UUID()
+    // A short local response may finish before an earlier model request.
+    // Only the newest question owns the live card and automatic speech.
+    private var latestRequestID: UUID?
     private var requests: [UUID: Task<RewindOutcome, Never>] = [:]
     var isWorking: Bool { !requests.isEmpty }
     private(set) var stage: String?
@@ -139,6 +142,7 @@ final class LiveRewindService {
         for request in requests.values { request.cancel() }
         if isWorking { session.endProcessing() }
         requests.removeAll()
+        latestRequestID = nil
         latestOutcome = nil
         latestQuery = nil
         stage = nil
@@ -159,6 +163,7 @@ final class LiveRewindService {
         query.sessionID = sessionID
         if !isWorking { session.beginProcessing() }
         let id = UUID()
+        latestRequestID = id
         let request = Task { [query] in await self.run(query) }
         requests[id] = request
         let outcome = await withTaskCancellationHandler {
@@ -172,6 +177,7 @@ final class LiveRewindService {
             stage = nil
         }
         guard isCurrent(query) else { return .notListening }
+        guard latestRequestID == id else { return outcome }
         latestQuery = query
         latestOutcome = outcome
         if query.speakAnswer, case .answered(let answer) = outcome {

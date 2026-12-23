@@ -93,6 +93,7 @@ struct DataManagementView: View {
             Button("Delete history", role: .destructive) {
                 discardExport()
                 guard services.repository.deleteLearningHistory() else { return }
+                services.rewind.clearSessionHistory()
                 services.preferences.resetLearningHistory()
                 deletionMessage = "Learning history deleted."
             }

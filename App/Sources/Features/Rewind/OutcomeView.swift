@@ -163,6 +163,10 @@ struct ExplanationCard: View {
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.orange)
             }
+            if answer.isLocal {
+                Label("Family replies on this iPhone", systemImage: "iphone")
+                    .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            }
             Text(e.spokenSummary).font(.title3)
 
             if let item = e.items.first {

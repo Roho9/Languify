@@ -61,8 +61,19 @@ struct ExplanationDetailView: View {
 
                 Card {
                     TranscriptPreview(transcript: answer.transcript)
-                    Text("Transcribed on your iPhone in \(String(format: "%.1f", Double(answer.latency.transcription.milliseconds) / 1000)) s \u{00B7} explained in \(String(format: "%.1f", Double(answer.latency.explanation.milliseconds) / 1000)) s")
-                        .font(.caption2).foregroundStyle(.secondary)
+                    Group {
+                        if answer.isLocal {
+                            Label("Matched Family replies on this iPhone", systemImage: "iphone")
+                        } else {
+                            Text("Explanation took \(String(format: "%.1f", Double(answer.latency.explanation.milliseconds) / 1000)) s")
+                        }
+                        if answer.query.transcript != nil {
+                            Text("Used the earlier transcript")
+                        } else {
+                            Text("Transcribed on your iPhone in \(String(format: "%.1f", Double(answer.latency.transcription.milliseconds) / 1000)) s")
+                        }
+                    }
+                    .font(.caption2).foregroundStyle(.secondary)
                 }
             }
             .padding()
