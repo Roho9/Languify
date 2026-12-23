@@ -320,6 +320,14 @@ public struct ExplanationValidator: Sendable {
                 warnings.append("Dropped an incomplete vocabulary item")
                 return nil
             }
+            // Use the same pronunciation tip as the local lookup when the
+            // whole quote and focus match, including for a longer recording.
+            if e.status == .answered, e.kind == .word, let quote = e.heard?.nativeScript,
+               let lesson = ReplyPractice.examples(in: language).first(where: {
+                   $0.question.nativeScript == quote && $0.focus.nativeScript == item.nativeScript
+               }), case .standalone(let cue) = lesson.rewindUse {
+                item.pronunciationHint = cue
+            }
             if var example = item.example {
                 item.example = repair(&example.nativeScript, &example.transliteration, field: "Example") ? example : nil
             }

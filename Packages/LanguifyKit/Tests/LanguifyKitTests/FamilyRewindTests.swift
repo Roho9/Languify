@@ -85,6 +85,11 @@ struct FamilyRewindTests {
             let answer = try validator.validate(raw).explanation
             let item = try #require(answer.items.first)
             #expect(item.pronunciationHint == cue)
+            var serviceAnswer = raw
+            serviceAnswer.items[0].pronunciationHint = "A generic hint"
+            #expect(try validator.validate(serviceAnswer).explanation.items[0].pronunciationHint == cue)
+            serviceAnswer.heard = nil
+            #expect(try validator.validate(serviceAnswer).explanation.items[0].pronunciationHint == "A generic hint")
             #expect(cue.contains(example.focus.transliteration))
             #expect(cue.count <= 80)
             #expect(!cue.contains(example.note))
