@@ -4,7 +4,7 @@ import { LANGUAGE_NAMES, type Language, type ExplainInput, type ExplainRequest, 
 // requests and can be prompt-cached. Everything request-specific goes in the
 // user turn.
 
-export const PROMPT_VERSION = "2026-12-23.2";
+export const PROMPT_VERSION = "2026-12-23.3";
 
 // All guidance is selected from the validated wire code, never a free-form
 // language name. Apply the same writing convention on every tutor surface.

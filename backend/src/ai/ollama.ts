@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { COMPACT_SYSTEM, compactSchema, expandAnswer } from "./compact.js";
+import { compactSchema, compactSystem, expandAnswer } from "./compact.js";
 import {
   Explanation,
   Lesson,
@@ -68,7 +68,7 @@ export class OllamaLanguageAI implements LanguageAI {
     const schema = this.options.rewindMode === "full" ? undefined : compactSchema(req);
     if (schema) {
       try {
-        const compact = await this.call(COMPACT_SYSTEM, explainUserTurn(req, Object.keys(schema.shape.answer.options[0].shape)), schema, 480, signal, 0);
+        const compact = await this.call(compactSystem(req.kind), explainUserTurn(req, Object.keys(schema.shape.answer.options[0].shape)), schema, 480, signal, 0);
         const explanation = expandAnswer(req, compact);
         if (explanation) return explanation;
       } catch (error) {

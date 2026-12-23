@@ -164,6 +164,7 @@ describe("compact routing and fallback", () => {
 
   it.each([
     ["review", () => compact("review")],
+    ["absent on a native utterance", () => compact("absent")],
     ["missing required fields", () => compact({ native_script: sentence.native_script })],
     ["broken response envelope", () => new Response("{")],
     ["invalid JSON", () => Response.json({ message: { content: "{" } })],
@@ -207,6 +208,15 @@ describe("compact routing and fallback", () => {
       translation: "Nous avons fermé la porte avant de partir. (" + original + ")" })]);
     expect(await ai.explain(input)).toMatchObject({ status: "no_relevant_speech", heard: null });
     expect(calls).toHaveLength(1);
+  });
+
+  it("reviews a suspicious English echo rather than discarding earlier Latin-script turns", async () => {
+    const input = fixture("fr", "absent").request;
+    const original = input.transcript.primary[0].text;
+    input.transcript.primary.unshift({ text: "Tu veux du thé ?", start: 0, end: 1, alternatives: [] });
+    const { ai, calls } = scripted([compact({ native_script: original, translation: original }), model(uncertain)]);
+    expect(await ai.explain(input)).toEqual(uncertain);
+    expect(calls).toHaveLength(2);
   });
 
   it("matches the final sentence instead of persisting the whole segment", async () => {
