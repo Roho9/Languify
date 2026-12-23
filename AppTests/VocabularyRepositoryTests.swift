@@ -22,13 +22,92 @@ struct VocabularyRepositoryTests {
         #expect(all[0].status == .new)
     }
 
+    private var detailedItem: VocabularyExplanation {
+        var word = item
+        word.partOfSpeech = "noun"
+        word.usageNote = "Describes a lack of motivation."
+        word.culturalNote = "Can sound judgmental."
+        word.regionalNote = "Widely understood."
+        word.example = LocalizedPhrase(nativeScript: "അവന് മടിയാണ്", transliteration: "avanu madiyaanu", english: "He's lazy.")
+        word.related = ["alasatha"]
+        return word
+    }
+
+    @discardableResult
+    private func save(_ word: VocabularyExplanation) -> VocabularyEntry {
+        repo.save([word], language: .malayalam, heard: nil, fallbackContext: nil, source: .liveRewind)[0]
+    }
+
+    @Test func conciseAnswerKeepsNotesForMatchingSenseAndUpdatesSuppliedFields() {
+        let entry = save(detailedItem)
+        var concise = item
+        concise.englishMeaning = " Laziness "
+        concise.contextualMeaning = "Feeling too lazy to work"
+        concise.pronunciationHint = " "
+        concise.register = .unknown
+        concise.culturalNote = "  "
+        concise.regionalNote = "Unknown"
+        concise.example = LocalizedPhrase(nativeScript: "", transliteration: "enikku madiyaanu", english: "I feel lazy.")
+        save(concise)
+
+        #expect(entry.encounterCount == 2)
+        #expect(entry.contextualMeaning == concise.contextualMeaning)
+        #expect(entry.pronunciationHint == item.pronunciationHint)
+        #expect(entry.partOfSpeech == detailedItem.partOfSpeech)
+        #expect(entry.register == .informal)
+        #expect(entry.usageNote == detailedItem.usageNote)
+        #expect(entry.culturalNote == detailedItem.culturalNote)
+        #expect(entry.regionalNote == detailedItem.regionalNote)
+        #expect(entry.relatedWords == detailedItem.related)
+        #expect(entry.exampleNative == nil)
+        #expect(entry.exampleTransliteration == concise.example?.transliteration)
+        #expect(entry.exampleEnglish == concise.example?.english)
+
+        var update = item
+        update.register = .neutral
+        update.usageNote = "Can be used playfully."
+        update.related = ["  "]
+        save(update)
+        #expect(entry.register == .neutral)
+        #expect(entry.usageNote == update.usageNote)
+        #expect(entry.relatedWords == detailedItem.related)
+        #expect(entry.exampleEnglish == concise.example?.english)
+    }
+
+    @Test func changedSenseDoesNotInheritUnrelatedNotes() {
+        let entry = save(detailedItem)
+        var other = item
+        other.englishMeaning = "reluctance"
+        other.contextualMeaning = "Hesitation about speaking"
+        other.register = .unknown
+        save(other)
+        #expect(entry.englishMeaning == other.englishMeaning)
+        #expect(entry.contextualMeaning == other.contextualMeaning)
+        #expect(entry.partOfSpeech == nil)
+        #expect(entry.register == .unknown)
+        #expect(entry.usageNote == nil)
+        #expect(entry.culturalNote == nil)
+        #expect(entry.regionalNote == nil)
+        #expect(entry.relatedWords.isEmpty)
+        #expect(entry.exampleNative == nil && entry.exampleTransliteration == nil && entry.exampleEnglish == nil)
+    }
+
     @Test func correctionsSurviveLaterExplanations() {
-        let entry = repo.save([item], language: .malayalam, heard: nil, fallbackContext: nil, source: .liveRewind)[0]
-        repo.writeManual(entry, language: .malayalam, nativeScript: "മടി", transliteration: "madi", englishMeaning: "reluctance", topics: "")
-        #expect(entry.originalEnglishMeaning == "laziness")
-        repo.save([item], language: .malayalam, heard: nil, fallbackContext: nil, source: .liveRewind)
+        let entry = save(item)
+        repo.writeManual(entry, language: .malayalam, nativeScript: "മടി", transliteration: "madi", englishMeaning: "reluctance", topics: "Family")
+        var matching = item
+        matching.englishMeaning = "Reluctance"
+        matching.contextualMeaning = "Hesitation about speaking"
+        matching.usageNote = "A polite hesitation."
+        save(matching)
+        save(detailedItem)
         #expect(repo.entries().count == 1)
+        #expect(entry.originalEnglishMeaning == "laziness")
         #expect(entry.englishMeaning == "reluctance")
+        #expect(entry.contextualMeaning == matching.contextualMeaning)
+        #expect(entry.usageNote == matching.usageNote)
+        #expect(entry.relatedWords.isEmpty)
+        #expect(entry.tags == ["Family"])
         #expect(entry.userEdited)
     }
 

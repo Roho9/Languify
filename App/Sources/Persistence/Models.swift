@@ -94,22 +94,49 @@ final class VocabularyEntry {
 
     /// Fills AI-provided fields without overwriting the learner's corrections.
     func apply(_ item: VocabularyExplanation) {
-        if !userEdited {
-            nativeScript = item.nativeScript.isEmpty ? nativeScript : item.nativeScript
-            transliteration = item.transliteration.isEmpty ? transliteration : item.transliteration
-            englishMeaning = item.englishMeaning
+        // The journal key identifies a spelling. Only reuse omitted details
+        // from a concise answer when its meaning matches the saved sense.
+        let meaning = item.englishMeaning.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !meaning.isEmpty else { return }
+        let sameSense = englishMeaning.trimmingCharacters(in: .whitespacesAndNewlines)
+            .caseInsensitiveCompare(meaning) == .orderedSame
+        guard !userEdited || sameSense else { return }
+
+        func detail(_ value: String?) -> String? {
+            guard let text = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !text.isEmpty, text.caseInsensitiveCompare("unknown") != .orderedSame else { return nil }
+            return text
         }
-        contextualMeaning = item.contextualMeaning
-        pronunciationHint = item.pronunciationHint
-        partOfSpeech = item.partOfSpeech
-        registerRaw = item.register.rawValue
-        usageNote = item.usageNote
-        culturalNote = item.culturalNote
-        regionalNote = item.regionalNote
-        exampleNative = item.example?.nativeScript
-        exampleTransliteration = item.example?.transliteration
-        exampleEnglish = item.example?.english
-        relatedWords = item.related
+        func updated(_ value: String?, _ previous: String?) -> String? {
+            detail(value) ?? (sameSense ? previous : nil)
+        }
+
+        if !userEdited {
+            if let spelling = detail(item.nativeScript) { nativeScript = spelling }
+            if let reading = detail(item.transliteration) { transliteration = reading }
+            englishMeaning = meaning
+        }
+        contextualMeaning = updated(item.contextualMeaning, contextualMeaning) ?? ""
+        pronunciationHint = updated(item.pronunciationHint, pronunciationHint) ?? ""
+        partOfSpeech = updated(item.partOfSpeech, partOfSpeech)
+        if !sameSense || item.register != .unknown { registerRaw = item.register.rawValue }
+        usageNote = updated(item.usageNote, usageNote)
+        culturalNote = updated(item.culturalNote, culturalNote)
+        regionalNote = updated(item.regionalNote, regionalNote)
+
+        // Never pair a new sentence with the translation of an older one.
+        if let example = item.example, let reading = detail(example.transliteration),
+           let translation = detail(example.english) {
+            exampleNative = updated(example.nativeScript, reading == exampleTransliteration ? exampleNative : nil)
+            exampleTransliteration = reading
+            exampleEnglish = translation
+        } else if !sameSense {
+            exampleNative = nil
+            exampleTransliteration = nil
+            exampleEnglish = nil
+        }
+        let related = item.related.compactMap(detail)
+        if !sameSense || !related.isEmpty { relatedWords = related }
     }
 
     var language: HeritageLanguage { HeritageLanguage(rawValue: languageCode) ?? .malayalam }
