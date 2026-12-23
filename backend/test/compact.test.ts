@@ -244,6 +244,17 @@ describe("compact routing and fallback", () => {
     expect(calls).toHaveLength(1);
   });
 
+  it("withholds an affirmative guess that echoes Latin text instead of the native script", async () => {
+    const input = fixture("ta", "mixed").request;
+    const text = input.transcript.primary.at(-1)!.text;
+    const { ai, calls } = scripted([compact({ sentenceNative: text, translation: "They bought a ticket.", reading: text })]);
+    const result = await ai.explain(input);
+    expect(result.status).toBe("needs_clarification");
+    expect(result.heard).toBeNull();
+    expect(result.items).toEqual([]);
+    expect(calls).toHaveLength(1);
+  });
+
   it("does not use an oversized alternative as a clarification", async () => {
     const input = fixture("ta", "mixed").request;
     input.transcript.primary.at(-1)!.alternatives = ["x".repeat(101)];

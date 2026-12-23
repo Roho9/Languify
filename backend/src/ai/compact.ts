@@ -159,7 +159,12 @@ export function expandAnswer(req: ExplainInput, result: Result): Explanation | u
   if (a === "absent" && !latinOnly) return;
   const original = primary.at(-1)!.text.trim();
   const words = original.split(/\s+/u).length;
-  const supported = a !== "absent" && supportedSource(req, a.sentenceNative, "reading" in a ? a.reading : undefined);
+  // If a non-Latin quote just echoes the learner's romanization, the
+  // reading cannot independently support it. Treat the quote as ungrounded
+  // before deciding whether two recognizer alternatives need clarification.
+  const supported = a !== "absent" &&
+    (!("reading" in a) || /[^\p{Script=Latin}\p{M}\p{N}\p{P}\s]/u.test(a.sentenceNative)) &&
+    supportedSource(req, a.sentenceNative, "reading" in a ? a.reading : undefined);
   const unsupportedEcho = a !== "absent" && latinOnly && words >= 3 &&
     (canonical(a.translation).endsWith(canonical(original)) || canonical(a.translation).startsWith(canonical(original))) &&
     (!supported || (words >= 4 && canonical(a.sentenceNative) === canonical(original)));
