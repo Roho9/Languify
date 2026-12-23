@@ -6,7 +6,7 @@
 
 The [latency investigation](benchmarks/RewindLatency.md) covers the 27B model, a smaller response format, the private Mac launcher and 39 authored questions eligible for on-device answers. No app API or recording-window change. The first trial included machine suspension, timeouts, a poor Mandarin reply gloss and an English sentence treated as French. Those measurements cannot establish a speedup or language parity.
 
-Local checks included the client and benchmark packages, the service tests, contract replay, privacy checks and both iOS SDKs. Use [main CI](https://github.com/Roho9/Languify/actions/workflows/ci.yml?query=branch%3Amain) for executed simulator tests and unsigned Release verification. A current iPhone and AirPods run and speaker review are still required.
+Local checks passed for 109 LanguifyKit, 9 benchmark, 7 Python and 219 backend tests, 16 source privacy checks, TypeScript, the backend build, dependency audit and offline contract replay. A temporary Mac package passed 21 tests including synthetic response decoding and journal persistence. Core Data reported a sandbox notification warning. See the latency investigation for the separate live model results. Use [main CI](https://github.com/Roho9/Languify/actions/workflows/ci.yml?query=branch%3Amain) for executed simulator tests and unsigned Release verification. A current iPhone and AirPods run and speaker review are still required.
 
 ## Seven-language update
 
