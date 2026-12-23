@@ -159,6 +159,15 @@ function summarize(pairs: Pair[]) {
       matchedAnsweredMs: elapsed(matched.map(p => p[mode])),
       coldMs: elapsed(samples.filter(r => r.resident === false)),
       calls: calls.length,
+      // Keep suspended and interrupted requests in both timing and quality
+      // totals. The provider deadline is 55s. Severe overruns need review.
+      overOneMinute: samples.filter(r => r.elapsedMs > 60_000).length,
+      decodeTokensPerSecond: times(calls.flatMap(c => c.decodeMs && c.outputTokens ?
+        [1000 * c.outputTokens / c.decodeMs] : [])),
+      matchedOutputTokens: times(matched.flatMap(p => {
+        const tokens = p[mode].calls.map(c => c.outputTokens);
+        return tokens.length && tokens.every(t => t !== undefined) ? [tokens.reduce((a, b) => a + b, 0)] : [];
+      })),
       byCall: Object.fromEntries((["promptTokens", "outputTokens", "loadMs", "promptMs", "decodeMs"] as const)
         .map(field => [field, times(calls.flatMap(call => call[field] === undefined ? [] : [call[field]]))])),
     };

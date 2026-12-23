@@ -105,6 +105,16 @@ describe("paired benchmark", () => {
     expect(report.sameInitialSchemaAndSystem).toHaveLength(3);
   });
 
+  it("exposes throughput drift and deadline overruns without removing them", () => {
+    const report = score([{ ...before, calls: [{ ...call, decodeMs: 5000 }] },
+      { ...after, calls: [{ ...call, decodeMs: 25000 }, { ...call, decodeMs: 25000 }], elapsedMs: 87500 }]);
+    expect(report.total.full.decodeTokensPerSecond.median).toBe(20);
+    expect(report.total.compact.decodeTokensPerSecond.median).toBe(4);
+    expect(report.total.compact.matchedOutputTokens.median).toBe(200);
+    expect(report.total.compact.overOneMinute).toBe(1);
+    expect(report.total.compact.matchedWarmMs.max).toBe(87500);
+  });
+
   it("rejects incomplete, duplicated and incompatible measurements", () => {
     expect(() => score([before])).toThrow(/Missing arm/);
     expect(() => score([before, before])).toThrow(/Duplicate/);
