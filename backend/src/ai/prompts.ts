@@ -4,7 +4,7 @@ import { LANGUAGE_NAMES, type Language, type ExplainInput, type ExplainRequest, 
 // requests and can be prompt-cached. Everything request-specific goes in the
 // user turn.
 
-export const PROMPT_VERSION = "2026-12-23.1";
+export const PROMPT_VERSION = "2026-12-23.2";
 
 // All guidance is selected from the validated wire code, never a free-form
 // language name. Apply the same writing convention on every tutor surface.
@@ -106,7 +106,10 @@ export function explainUserTurn(req: ExplainInput, compactFields?: string[]): st
   if (compactFields) {
     if (compactFields.includes("reading") && req.transcript.primary.some(segment =>
         /^[\p{Script=Latin}\p{M}\p{N}\p{P}\s]+$/u.test(segment.text))) {
-      parts.push("Write source in the native script even for romanized speech. Keep the reading aligned with the words as heard. Use the primary transcript for meaning and polarity. If unsure, return review.");
+      parts.push("Convert romanized speech to " + lang + " script for native_script. Use Latin spelling only for reading and any mixed English words. Preserve negation from the primary transcript even if alternatives disagree.");
+    }
+    if (req.kind === "respond") {
+      parts.push("Choose an everyday, gender-neutral reply. Use natural spoken English for its translation, including yes or no when requested. Avoid literal sentence fragments.");
     }
     parts.push('If the transcript is English only, return {"answer":"absent"}. Otherwise fill the answer object with ' +
       compactFields.join(", ") + ". Keep each field brief.");

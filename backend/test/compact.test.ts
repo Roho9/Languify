@@ -43,14 +43,14 @@ describe.each(Language.options)("compact Rewind in %s", language => {
   const latin = language === "fr" || language === "es";
   const tea = fixture(language, "tea").request;
   const source = tea.transcript.primary[0].text;
-  const phrase = { source, translation: "Would you like tea?", ...(!latin && { reading: teaReading }) };
+  const phrase = { native_script: source, translation: "Would you like tea?", ...(!latin && { reading: teaReading }) };
 
   it("passes phonetic evidence and expands the complete vocabulary item, cue and example", async () => {
     const c = fixture(language, "word");
     const question = c.request.transcript.primary[0].text;
     const reading = latin ? c.target : c.request.sounds_like;
     const answer = {
-      source: question, translation: "Where is the key?", word: c.target, meaning: "key",
+      native_script: question, translation: "Where is the key?", word: c.target, meaning: "key",
       context: "The key someone is looking for.", cue: "Listen for the first vowel.", register: "neutral",
       example: question, exampleEnglish: "Where is the key?",
       ...(!latin && { reading: keyReading, pronunciation: reading, exampleReading: keyReading }),
@@ -134,7 +134,7 @@ describe.each(Language.options)("compact Rewind in %s", language => {
 
 describe("compact routing and fallback", () => {
   const request = fixture("zh", "sentence").request;
-  const sentence = { source: "火车六点出发。", translation: "The train leaves at six.", reading: "Huǒchē liù diǎn chūfā." };
+  const sentence = { native_script: "火车六点出发。", translation: "The train leaves at six.", reading: "Huǒchē liù diǎn chūfā." };
 
   it("reserves detailed, unrelated, imprecise and user-specific questions for the full path", async () => {
     const transcript = request.transcript;
@@ -164,13 +164,13 @@ describe("compact routing and fallback", () => {
 
   it.each([
     ["review", () => compact("review")],
-    ["missing required fields", () => compact({ source: sentence.source })],
+    ["missing required fields", () => compact({ native_script: sentence.native_script })],
     ["broken response envelope", () => new Response("{")],
     ["invalid JSON", () => Response.json({ message: { content: "{" } })],
     ["token cap", () => Response.json({ done_reason: "length" })],
-    ["changed departure time", () => compact({ ...sentence, source: "火车七点出发。" })],
-    ["missing subject", () => compact({ ...sentence, source: "六点出发。" })],
-    ["invalid source", () => compact({ ...sentence, source: "Привет" })],
+    ["changed departure time", () => compact({ ...sentence, native_script: "火车七点出发。" })],
+    ["missing subject", () => compact({ ...sentence, native_script: "六点出发。" })],
+    ["invalid source", () => compact({ ...sentence, native_script: "Привет" })],
     ["invalid reading", () => compact({ ...sentence, reading: "你好" })],
     ["oversize summary", () => compact({ ...sentence, translation: "x".repeat(500) })],
   ] as const)("uses one validated fallback under the same deadline on %s", async (_reason, first) => {
@@ -181,12 +181,12 @@ describe("compact routing and fallback", () => {
     expect(calls[1].format.required).toContain("spoken_summary");
     expect(calls[0].signal).toBeInstanceOf(AbortSignal);
     expect(calls[1].signal).toBe(calls[0].signal);
-    expect(calls[1].messages[1].content).toContain(sentence.source);
+    expect(calls[1].messages[1].content).toContain(sentence.native_script);
   });
 
   it("keeps the negative from the final turn even with a conflicting alternative", async () => {
     const input = fixture("es", "mixed").request;
-    const wrong = { source: "Ellos compraron el boleto.", translation: "They bought the ticket." };
+    const wrong = { native_script: "Ellos compraron el boleto.", translation: "They bought the ticket." };
     const { ai, calls } = scripted([compact(wrong), model(uncertain)]);
     expect(await ai.explain(input)).toEqual(uncertain);
     expect(calls).toHaveLength(2);
@@ -194,9 +194,18 @@ describe("compact routing and fallback", () => {
 
   it("withholds an invented native quote when English speech is repeated as its translation", async () => {
     const input = fixture("zh", "absent").request;
-    const { ai, calls } = scripted([compact({ source: "我们锁了门才离开。",
+    const { ai, calls } = scripted([compact({ native_script: "我们锁了门才离开。",
       translation: input.transcript.primary[0].text, reading: "Wǒmen suǒ le mén cái líkāi." })]);
     expect(await ai.explain(input)).toMatchObject({ status: "no_relevant_speech", heard: null, items: [] });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("does not present an echoed English transcript as a French quote", async () => {
+    const input = fixture("fr", "absent").request;
+    const original = input.transcript.primary[0].text;
+    const { ai, calls } = scripted([compact({ native_script: original,
+      translation: "Nous avons fermé la porte avant de partir. (" + original + ")" })]);
+    expect(await ai.explain(input)).toMatchObject({ status: "no_relevant_speech", heard: null });
     expect(calls).toHaveLength(1);
   });
 
@@ -204,16 +213,16 @@ describe("compact routing and fallback", () => {
     const input = structuredClone(request);
     input.transcript.primary[0].text = "我们到车站了。火车六点出发。";
     const { ai, calls } = scripted([compact(sentence)]);
-    expect((await ai.explain(input)).heard?.native_script).toBe(sentence.source);
+    expect((await ai.explain(input)).heard?.native_script).toBe(sentence.native_script);
     expect(calls).toHaveLength(1);
   });
 
   it("checks a romanized source against the model reading", async () => {
     const input = fixture("hi", "mixed").request;
-    const result = { source: "उन्होंने टिकट नहीं खरीदा।", translation: "They did not buy the ticket.",
+    const result = { native_script: "उन्होंने टिकट नहीं खरीदा।", translation: "They did not buy the ticket.",
       reading: "Unhone ticket nahin kharida." };
     const { ai, calls } = scripted([compact(result), compact({ ...result, reading: "Unhone ticket kharida." }), model(uncertain)]);
-    expect((await ai.explain(input)).heard?.native_script).toBe(result.source);
+    expect((await ai.explain(input)).heard?.native_script).toBe(result.native_script);
     expect(await ai.explain(input)).toEqual(uncertain);
     expect(calls).toHaveLength(3);
   });
@@ -221,7 +230,7 @@ describe("compact routing and fallback", () => {
   it("rejects a plausible earlier word for the unhinted last-word shortcut", async () => {
     const { request } = fixture("es", "dinner");
     const input = { ...request, sounds_like: undefined, question: "What did that last word mean?" };
-    const phrase = { source: request.transcript.primary[0].text, translation: "What do you want to drink?",
+    const phrase = { native_script: request.transcript.primary[0].text, translation: "What do you want to drink?",
       word: "quieres", meaning: "you want", context: "What you want to drink", cue: "Stress the first syllable.",
       register: "informal", example: "¿Quieres té?", exampleEnglish: "Do you want tea?" };
     const { ai, calls } = scripted([compact(phrase), model(uncertain), compact({ ...phrase, word: "tomar",
@@ -234,7 +243,7 @@ describe("compact routing and fallback", () => {
   it("does not strip numbers from romanized speech during comparison", async () => {
     const input = fixture("hi", "sentence").request;
     input.transcript.primary[0].text = "Train 6 baje chalegi.";
-    const shifted = { source: "ट्रेन ७ बजे चलेगी।", translation: "The train leaves at seven.",
+    const shifted = { native_script: "ट्रेन ७ बजे चलेगी।", translation: "The train leaves at seven.",
       reading: "Train 7 baje chalegi." };
     const { ai } = scripted([compact(shifted), model(uncertain)]);
     expect(await ai.explain(input)).toEqual(uncertain);
@@ -242,7 +251,7 @@ describe("compact routing and fallback", () => {
 
   it("never accepts an answer for a different word that happens to be in the same sentence", async () => {
     const input = fixture("es", "word").request;
-    const wrong = { source: input.transcript.primary[0].text, translation: "Where is the key?",
+    const wrong = { native_script: input.transcript.primary[0].text, translation: "Where is the key?",
       word: "dónde", meaning: "where", context: "Asks for a location.", cue: "Stress the first syllable.",
       register: "neutral", example: "¿Dónde estás?", exampleEnglish: "Where are you?" };
     const { ai, calls } = scripted([compact(wrong), model({ ...uncertain, kind: "word" })]);
