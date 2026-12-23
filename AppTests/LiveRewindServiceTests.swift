@@ -80,6 +80,99 @@ struct LiveRewindServiceTests {
         }
     }
 
+    @Test func authoredRepliesSkipNetworkAndMeterOnlyContextualWork() async throws {
+        for language in HeritageLanguage.allCases {
+            let example = try #require(ReplyPractice.examples(in: language).first)
+            let recognized = TranscriptSegment(text: example.question.nativeScript, start: 0, end: 2, confidence: 0.97)
+            let h = RewindHarness(transcriber: FakeTranscriber(byLocale: [language.configuration.speechLocaleIdentifier: [recognized]]))
+            h.preferences.preferences.language = language
+            let query = RewindQuery(question: "How would I respond in \(language.displayName)?", kind: .respond, speakAnswer: false)
+            guard case .answered(let answer) = await h.service.ask(query) else {
+                Issue.record("Missing authored reply for \(language.rawValue)")
+                continue
+            }
+            #expect(answer.isLocal)
+            #expect(answer.spokenReply == example.reply.nativeScript)
+            #expect(answer.explanation.heard?.englishNatural == example.question.english)
+            #expect(h.preferences.ledger.used(.rewindQuestion) == 0)
+            #expect(h.repository.entries().isEmpty)
+
+            // A local word lookup still works once the service quota is spent.
+            for _ in 0..<10 { h.preferences.ledger.record(.rewindQuestion, at: Date()) }
+            let lookup = RewindQuery(question: "What does that word mean?", kind: .word,
+                                     soundsLike: example.focus.transliteration, speakAnswer: false)
+            guard case .answered(let word) = await h.service.ask(lookup) else {
+                Issue.record("Missing local lookup after quota for \(language.rawValue)")
+                continue
+            }
+            #expect(word.isLocal)
+            #expect(word.savedEntryIDs.count == 1)
+            #expect(h.repository.entries(language: language).first?.nativeScript == example.focus.nativeScript)
+            #expect(h.preferences.ledger.used(.rewindQuestion) == 10)
+            #expect(StubURLProtocol.requestCount == 0)
+
+            var custom = query
+            custom.userContext = "I need to decline."
+            guard case .quotaExceeded = await h.service.ask(custom) else {
+                Issue.record("A custom question still requires the service quota")
+                continue
+            }
+            h.service.clearSessionHistory()
+            #expect(h.service.saveConfirmed(word).isEmpty)
+            #expect(await h.service.ask(answer.query) == .notListening)
+        }
+        #expect(StubURLProtocol.requestCount == 0)
+    }
+
+    @Test func exactLocalMatchStillRequiresConsentAndRespectsManualSaving() async throws {
+        let segment = TranscriptSegment(text: "നിനക്ക് എന്ത് വേണം?", start: 0, end: 2, confidence: 0.97)
+        let h = RewindHarness(transcriber: FakeTranscriber(byLocale: ["ml-IN": [segment]]), consent: false)
+        h.preferences.preferences.autoSaveVocabulary = false
+        var query = RewindQuery(question: RewindQuestionKind.word.defaultQuestion, kind: .word, speakAnswer: false)
+        guard case .needsCloudConsent(let transcript) = await h.service.ask(query) else {
+            Issue.record("Expected transcript-only result before consent")
+            return
+        }
+        #expect(h.service.recentAnswers.isEmpty)
+        h.preferences.preferences.cloudProcessingConsent = true
+        query.sessionID = h.service.sessionID
+        query.transcript = transcript
+        guard case .answered(let answer) = await h.service.ask(query) else {
+            Issue.record("Expected a local answer to the consented retry")
+            return
+        }
+        #expect(answer.isLocal)
+        #expect(h.repository.entries().isEmpty)
+        #expect(h.service.saveConfirmed(answer).count == 1)
+        #expect(StubURLProtocol.requestCount == 0)
+    }
+
+    @Test func competingAlternativesAndCustomRequestsStillUseTheService() async throws {
+        StubURLProtocol.handler = { _ in (200, Fixtures.explanationJSON()) }
+        let segment = TranscriptSegment(text: "നിനക്ക് എന്ത് വേണം?", start: 0, end: 2, confidence: 0.97)
+        let h = RewindHarness(transcriber: FakeTranscriber(byLocale: ["ml-IN": [segment]]))
+        var query = RewindQuery(question: RewindQuestionKind.word.defaultQuestion, kind: .word, speakAnswer: false)
+        query.userContext = "An earlier question."
+        guard case .answered(let custom) = await h.service.ask(query) else {
+            Issue.record("Expected server answer")
+            return
+        }
+        #expect(!custom.isLocal)
+        #expect(h.preferences.ledger.used(.rewindQuestion) == 1)
+        var competing = segment
+        competing.alternatives = ["നിനക്ക് എന്ത് വേണ്ട?"]
+        query.transcript = .init(languageCode: "ml", primary: [competing], english: [], windowSeconds: 5)
+        query.sessionID = h.service.sessionID
+        query.userContext = nil
+        guard case .answered(let answer) = await h.service.ask(query) else {
+            Issue.record("Expected server answer with competing readings")
+            return
+        }
+        #expect(!answer.isLocal)
+        #expect(StubURLProtocol.requestCount == 2)
+        #expect(h.preferences.ledger.used(.rewindQuestion) == 2)
+    }
+
     @Test func differentLanguageCannotReuseACachedTranscript() async {
         let h = RewindHarness(transcriber: transcriber())
         let transcript = RewindTranscript(languageCode: "ml", primary: Fixtures.malayalamSegments, english: [], windowSeconds: 30)

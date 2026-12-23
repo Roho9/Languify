@@ -37,6 +37,7 @@ struct RewindAnswer: Identifiable, Equatable {
     let warnings: [String]
     let latency: RewindLatency
     var spokenReply: String? = nil
+    var isLocal: Bool = false
 }
 
 enum RewindOutcome: Equatable {
@@ -85,7 +86,7 @@ extension ListeningSessionManager: RewindAudioSource {
 
 /// Runs the Live Rewind pipeline:
 /// buffer snapshot -> on-device transcription (heritage language + English, in
-/// parallel) -> AI explanation over text only -> validation -> delivery ->
+/// parallel) -> authored match or AI explanation over text -> validation -> delivery ->
 /// vocabulary journal.
 ///
 /// Audio never leaves the device. An authorised request contains the text
@@ -216,40 +217,46 @@ final class LiveRewindService {
             guard !transcript.isEmpty else { return .noSpeech }
         }
 
-        // 2. Consent and quota, checked before any cloud call.
+        // 2. Preserve the transcript-only experience until sharing is enabled.
         guard isCurrent(query), preferences.language == language else { return .notListening }
         guard prefs.cloudProcessingConsent, preferences.preferences.cloudProcessingConsent else {
             return .needsCloudConsent(transcript)
         }
-        if case .quotaExhausted = subscriptions.resolver.check(.rewindQuestion, feature: .liveRewind, ledger: preferences.ledger, now: Date()) {
-            return .quotaExceeded(resetsAt: nil)
-        }
-
-        // 3. Explanation over text.
+        // 3. A precise authored match needs no service or quota. Keep
+        // validation, speech and journal handling identical for both paths.
         stage = "Explaining"
+        let t1 = clock.now
         let repo = repository()
-        let detail: DetailLevel = subscriptions.resolver.has(.detailedExplanations) ? query.detail : .concise
-        let request = RewindExplainRequest(
+        var request = RewindExplainRequest(
             language: language,
             question: query.question,
             kind: query.kind,
             soundsLike: query.soundsLike?.nilIfBlank,
             userContext: query.userContext?.nilIfBlank,
             transcript: transcript,
-            learner: preferences.learnerSnapshot(recentWords: repo.recentTransliterations(language: language)),
+            learner: preferences.learnerSnapshot(recentWords: []),
             clarification: query.clarification,
-            detailLevel: detail
+            detailLevel: query.detail
         )
+        let local = FamilyRewind.explanation(for: request)
         let submitted = Date()
-        let t1 = clock.now
         let raw: RewindExplanation
-        do {
-            raw = try await api.explain(request)
-        } catch let error as APIError {
-            if case .quotaExceeded(_, let resetsAt) = error { return .quotaExceeded(resetsAt: resetsAt) }
-            return .failed(message: error.userMessage, transcript: transcript, retryable: error.isRetryable)
-        } catch {
-            return .failed(message: "Something went wrong getting the explanation.", transcript: transcript, retryable: true)
+        if let local {
+            raw = local
+        } else {
+            if case .quotaExhausted = subscriptions.resolver.check(.rewindQuestion, feature: .liveRewind, ledger: preferences.ledger, now: submitted) {
+                return .quotaExceeded(resetsAt: nil)
+            }
+            request.learner = preferences.learnerSnapshot(recentWords: repo.recentTransliterations(language: language))
+            if !subscriptions.resolver.has(.detailedExplanations) { request.detailLevel = .concise }
+            do {
+                raw = try await api.explain(request)
+            } catch let error as APIError {
+                if case .quotaExceeded(_, let resetsAt) = error { return .quotaExceeded(resetsAt: resetsAt) }
+                return .failed(message: error.userMessage, transcript: transcript, retryable: error.isRetryable)
+            } catch {
+                return .failed(message: "Something went wrong getting the explanation.", transcript: transcript, retryable: true)
+            }
         }
         let explanationTime = clock.now - t1
         guard isCurrent(query), preferences.language == language, preferences.preferences.cloudProcessingConsent else {
@@ -273,7 +280,7 @@ final class LiveRewindService {
         }
 
         // 5. Learning side effects.
-        if UsageLedger.dayKey(for: submitted) == UsageLedger.dayKey(for: Date()) {
+        if local == nil, UsageLedger.dayKey(for: submitted) == UsageLedger.dayKey(for: Date()) {
             preferences.ledger.record(.rewindQuestion, at: submitted)
         }
         preferences.profile.record(.askedForMeaning)
@@ -293,7 +300,8 @@ final class LiveRewindService {
             savedEntryIDs: saved,
             warnings: validated.warnings,
             latency: latency,
-            spokenReply: transcript.primaryText.isEmpty || transcript.hasLowConfidence() ? nil : validated.replyForPlayback(requestedKind: query.kind)
+            spokenReply: transcript.primaryText.isEmpty || transcript.hasLowConfidence() ? nil : validated.replyForPlayback(requestedKind: query.kind),
+            isLocal: local != nil
         )
         recentAnswers.insert(answer, at: 0)
         if recentAnswers.count > 20 { recentAnswers.removeLast() }
