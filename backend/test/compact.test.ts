@@ -229,10 +229,34 @@ describe("compact routing and fallback", () => {
     expect(calls).toHaveLength(1);
   });
 
+  it("asks for the recognized version when a romanized alternative changes a failed quote", async () => {
+    const input = fixture("ta", "mixed").request;
+    const { ai, calls } = scripted([compact({ sentenceNative: "அவங்க டிக்கெட் வாங்கலா",
+      translation: "They should buy a ticket.", reading: "avanga ticket vaangala" })]);
+    const result = await ai.explain(input);
+    expect(checkExplanation(result)).toBeNull();
+    expect(result.status).toBe("needs_clarification");
+    const last = input.transcript.primary.at(-1)!;
+    expect(result.clarification?.options).toEqual([last.text, ...last.alternatives]);
+    expect(result.heard).toBeNull();
+    expect(result.items).toEqual([]);
+    expect(result.spoken_summary).not.toContain("ticket");
+    expect(calls).toHaveLength(1);
+  });
+
+  it("does not use an oversized alternative as a clarification", async () => {
+    const input = fixture("ta", "mixed").request;
+    input.transcript.primary.at(-1)!.alternatives = ["x".repeat(101)];
+    const { ai, calls } = scripted([compact({ sentenceNative: "அவங்க", translation: "They", reading: "avanga" }), model(uncertain)]);
+    expect(await ai.explain(input)).toEqual(uncertain);
+    expect(calls).toHaveLength(2);
+  });
+
   it("checks a romanized source against the model reading", async () => {
     const input = fixture("hi", "mixed").request;
     const result = { sentenceNative: "उन्होंने टिकट नहीं खरीदा।", translation: "They did not buy the ticket.",
       reading: "Unhone ticket nahin kharida." };
+    input.transcript.primary.at(-1)!.alternatives = [];
     const { ai, calls } = scripted([compact(result), compact({ ...result, reading: "Unhone ticket kharida." }), model(uncertain)]);
     expect((await ai.explain(input)).heard?.native_script).toBe(result.sentenceNative);
     expect(await ai.explain(input)).toEqual(uncertain);

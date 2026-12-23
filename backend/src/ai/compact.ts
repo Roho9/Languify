@@ -168,7 +168,21 @@ export function expandAnswer(req: ExplainInput, result: Result): Explanation | u
     e.status = "no_relevant_speech";
     e.spoken_summary = "I couldn’t find relevant " + LANGUAGE_NAMES[req.language] + " speech in that window.";
   } else {
-    if (!supported) return;
+    if (!supported) {
+      // A failed script conversion is especially risky when the recognizer
+      // also proposed a different ending. Ask about the two short readings
+      // instead of speaking a guess or spending the deadline regenerating.
+      const last = primary.at(-1)!;
+      const choices = [original, ...last.alternatives.map(s => s.trim())];
+      if (req.kind !== "sentence" || !("reading" in a) || !/\p{Script=Latin}/u.test(original) ||
+          choices.length !== 2 || choices.some(s => !s || s.length > 100 || /[\r\n]/u.test(s)) ||
+          quote(original) === quote(choices[1])) return;
+      const question = "Which version of the last sentence did you hear?";
+      const prompt = Explanation.parse({ ...e, status: "needs_clarification", spoken_summary: question,
+        clarification: { question, options: choices } });
+      if (checkExplanation(prompt)) return;
+      return validateScripts(prompt, req.language);
+    }
     e.heard = { native_script: a.sentenceNative, transliteration: "reading" in a ? a.reading : a.sentenceNative,
       english_natural: a.translation, literal_gloss: null };
     const lead = /[?？؟]$/u.test(a.translation) ? "They asked" : "They said";
