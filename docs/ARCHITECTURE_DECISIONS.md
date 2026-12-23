@@ -1,4 +1,4 @@
-# Architecture decisions · updated 2026-12-19
+# Architecture decisions · updated 2026-12-23
 
 | Decision | Reason and consequence |
 |---|---|
@@ -13,3 +13,4 @@
 | ADR-09 · Separate learning progress by language | People can understand, speak and read different languages at very different levels. Keep the old active keys, cache inactive profiles locally and combine them on export. Share usage limits and consent across languages. End listening on a switch. |
 | ADR-10 · Model language and script separately | Explicit language codes select the variety, reading, script checks, primary and optional English speech locales. Offer an offline exercise even when SpeechAnalyzer or a matching voice is unavailable. [Research and limits](MULTILINGUAL.md) guide review. |
 | ADR-11 · Speak one reply after the explanation | Limit automatic target-language speech to an explicit in-app reply request with a validated answer. Clear deferred speech on cancellation and recheck the route and consent after the summary. Test headphone loss at this transition. |
+| ADR-12 · Reduce Rewind generation work | After consent, resolve only high-confidence unambiguous matches against authored questions. Share no text for a match and charge no usage. Otherwise keep the full recognition window. For supported concise prompts request fewer Ollama fields and reconstruct the existing validated answer. Allow one full review inside the original deadline. Never play partial model output. [Evaluation and rollback](benchmarks/RewindLatency.md) |

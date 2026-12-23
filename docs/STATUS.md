@@ -1,6 +1,12 @@
-# Languify release status · 19 December 2026
+# Languify release status · 23 December 2026
 
 **Public launch remains blocked.** Languify keeps the offline learning experience available when speech models, credentials or a trusted service are unavailable. The first distribution configuration is guest-only with optional iCloud. Account linking and purchases remain disabled. No public AI endpoint, price or release date has been selected.
+
+## Live Rewind speed
+
+The [latency investigation](benchmarks/RewindLatency.md) covers the 27B model, a smaller response format, the private Mac launcher and 39 authored questions eligible for on-device answers. No app API or recording-window change. The first trial included machine suspension, timeouts, a poor Mandarin reply gloss and an English sentence treated as French. Those measurements cannot establish a speedup or language parity.
+
+Local checks included the client and benchmark packages, the service tests, contract replay, privacy checks and both iOS SDKs. Use [main CI](https://github.com/Roho9/Languify/actions/workflows/ci.yml?query=branch%3Amain) for executed simulator tests and unsigned Release verification. A current iPhone and AirPods run and speaker review are still required.
 
 ## Seven-language update
 

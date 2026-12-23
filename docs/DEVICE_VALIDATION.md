@@ -11,3 +11,9 @@ No physical-device case has been marked passed. Use [the executable checklist](T
 | 5 | D1–D6 in the performance protocol · energy, latency and memory | Compare repeated idle, listening, lock and question runs. No unbounded growth after filling the ring. Establish device budgets from captured p50 and p95, battery, thermal and error data. |
 
 For each failure record reproduction, expected behavior, observed state, severity and retest SHA. Separate unsupported functionality from regressions. A device-specific failure must result in a verified fallback or narrower claims before release.
+
+## Live Rewind response time
+
+Use the [seven-language cases](../backend/bench/rewind-speed.md) with invented speech. With everyone’s agreement and a private output route, repeat an authored question, then a novel sentence, a word hint, a negative sentence and an ambiguous request in each language. Record the interval from asking to the first audible **correct** answer separately from the card time. Check the card’s transcript and timing details. Count local matches, fallbacks, wrong answers, timeouts and abstentions. Include first use after idle and warm runs. Keep only timings and aggregate judgments.
+
+Repeat with a 120-second window, competing questions, weak speech, mixed English and a disconnected service. Check that an old response never replaces a newer card or interrupts its automatic speech. Stop during transcription and generation, switch language and disconnect AirPods before playback. Verify the guest usage count stays unchanged on a local match. [Rewind measurements](benchmarks/RewindLatency.md) exclude device and audio costs.

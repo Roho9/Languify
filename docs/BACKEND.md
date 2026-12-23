@@ -23,7 +23,7 @@ brew services start ollama
 ollama pull gemma3:27b      # about 17 GB; needs ~20 GB free memory. On 16 GB Macs use gemma3:12b
 ```
 
-Ollama only needs to be reachable from the backend (default `http://127.0.0.1:11434`). The first request after a while loads the model into memory and is slower; `OLLAMA_KEEP_ALIVE` (default 30 minutes) keeps it loaded.
+Ollama only needs to be reachable from the backend (default `http://127.0.0.1:11434`). At startup an empty loopback chat gives the model up to 15 seconds to load. Set `OLLAMA_PRELOAD=false` to load on demand. The default `OLLAMA_KEEP_ALIVE=30m` requests 30 minutes of residency after use. Memory pressure and other models can still evict it. Set `OLLAMA_REWIND_MODE=full` to restore the full generation format on every service request. Both switches apply to the standard backend. The separate [Mac test launcher](../scripts/Start-Languify.command) builds and preloads its own local provider. See [test guidance](benchmarks/RewindLatency.md).
 
 ## Endpoints
 

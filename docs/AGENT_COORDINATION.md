@@ -1,9 +1,10 @@
 # Workstream handoff
 
-Implementation branches were isolated in local Git clones from 61e1006. The initial integration branch was `codex/release-readiness`. The seven-language expansion is on `codex/seven-languages`. Source of truth is the merged tree. Prioritize [open acceptance criteria](MASTER_PLAN.md) over historical progress notes.
+Implementation branches were isolated in local Git clones from 61e1006. The initial integration branch was `codex/release-readiness`. The seven-language expansion was merged in PR 3. Current work integrates on `main`. Source of truth is the merged tree. Prioritize [open acceptance criteria](MASTER_PLAN.md) over historical progress notes.
 
 | Owner | Work and boundaries | Evidence |
 |---|---|---|
+| Rewind latency | Isolated Swift work covered authored matching, speech asset readiness, connection reuse and preserving journal notes. QA built the paired benchmark and compact decoder tests. Integration covered the model, launcher, presentation, consent, timing and regressions. | [Evidence and open checks](benchmarks/RewindLatency.md) |
 | Multilingual integration | Separate work on client contracts and speech, offline lessons, backend prompts and phonetic matching. Integration covers iPhone UX, progress, speech delivery, deletion and tests. | 97e7f85, 33c9244, 11d04d8, 4fe3720, 475089a, 5d82559, d3e1250 and [review plan](MULTILINGUAL.md) |
 | Architecture and integration | Composition root, SwiftData, account, settings, network, integration, evidence | 5618412, f5c43ad, 03795cf, c741ae6 |
 | Audio and Apple platform specialist | AVFoundation, Speech, Rewind, Intents, Live Activity, widgets, audio tests | cb70219, b167849, e3daf55 |

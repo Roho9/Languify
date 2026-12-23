@@ -10,6 +10,8 @@ Ollama with Gemma 3 is the local development default. The Claude adapter uses th
 
 **Provider decision remains open.** Test hosted alternatives only with a founder-approved spend cap and data terms. [Anthropic API retention](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data) describes default deletion within 30 days with contractual, policy, service and legal exceptions. Verify the organization’s actual arrangement before enabling real text, including whether zero retention is available. A local model only keeps text on the developer machine when Ollama actually runs there. Audio stays on the phone. See [deployment costs](PRODUCTION_DEPLOYMENT.md).
 
+For the latest local model path, read the [Rewind latency investigation](benchmarks/RewindLatency.md) and [paired benchmark instructions](../backend/bench/rewind-speed.md).
+
 ## Bilingual diagnostic, 2026-12-15
 
 [Raw pilot runs](../Results/Raw/bilingual/) use eight invented text examples per model, four per language, including code-switching, polite address and a requested word absent from the transcript. One local run per model, no native-speaker scoring. Timings are wall-clock medians across all attempts including errors and clarifications. The first two runs precede the latest validators.
