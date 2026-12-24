@@ -25,3 +25,11 @@ AI permission starts off. Turn it off under Profile → Privacy & consent to sto
 - There are no advertising or tracking SDKs in this source tree. Notifications are local and optional. Avoid including conversation details in support requests.
 
 See the [review worksheet](APP_STORE_RELEASE.md) and [threat model](SECURITY_REVIEW.md) for outstanding verification.
+
+## Separate Debug experiment · Conversations
+
+The guest notice above does not authorize a call. Only a prearranged pair of consenting adult test operators using invented exchanges may enable this experiment. No external testers or discovery. Confirm everyone present agrees. Each device must accept the invitation and explicitly join each time. The partner hears live speech and can record externally. Leave immediately if anyone objects.
+
+A separate encrypted voice path passes through a private TLS relay. Its operator can see addresses, account, language, goal, roles, consent state, signals, frame sizes and timing. Only endpoints with the separate pair key should be able to hear the voice. Exchange that secret directly, independently of the relay. No recording, server listener, remote transcription, third-party AI or reuse of Live Rewind samples, permissions or history. A visible active call, mute and immediate local stop are required. Preserve Rewind’s local-only boundary.
+
+Coaching starts off. Both must opt in for the session. Each device may briefly hold and transcribe its own outgoing speech in bounded memory for private feedback. Withhold uncertain evidence. Leaving, revoking or losing session authority cancels pending analysis. A peer can only be notified once the relay sees the change. Already heard speech and delivered results cannot be recalled. Finish on both sides to release private review. Progress retention is separate and optional. Only a deliberate save can put a practice phrase into Vocabulary and its existing sync, export and deletion lifecycle.
