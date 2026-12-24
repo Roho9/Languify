@@ -37,6 +37,29 @@ final class AudioSessionController {
     }
 
     weak var practiceRecorder: UtteranceRecorder?
+    #if DEBUG
+    weak var conversation: ConversationAudio?
+
+    func configureForConversation(_ owner: ConversationAudio) throws {
+        guard conversation == nil, practiceRecorder == nil else { throw ConversationAudio.Failure.busy }
+        conversation = owner
+        forgetHeadphones()
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP])
+        try session.setPreferredIOBufferDuration(0.02)
+        try session.setActive(true)
+        try session.setPreferredInput(nil)
+        refreshRoute()
+    }
+    #endif
+
+    var conversationActive: Bool {
+        #if DEBUG
+        conversation != nil
+        #else
+        false
+        #endif
+    }
     var onUnsafeOutput: (() -> Void)?
 
     private(set) var outputName = "iPhone"
@@ -103,6 +126,11 @@ final class AudioSessionController {
     private func observe() {
         let center = NotificationCenter.default
         let session = AVAudioSession.sharedInstance()
+        #if DEBUG
+        observers.append(center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.conversation?.interrupt() }
+        })
+        #endif
         observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.practiceRecorder?.cancel() }
         })
@@ -113,6 +141,9 @@ final class AudioSessionController {
                 guard let self, let typeValue, let type = AVAudioSession.InterruptionType(rawValue: typeValue) else { return }
                 switch type {
                 case .began:
+                    #if DEBUG
+                    self.conversation?.interrupt()
+                    #endif
                     self.onUnsafeOutput?()
                     self.practiceRecorder?.cancel()
                     self.onCaptureEvent?(.interruptionBegan)
@@ -130,6 +161,9 @@ final class AudioSessionController {
             let previousOutputs = previous?.outputs.map(\.uid)
             MainActor.assumeIsolated {
                 guard let self else { return }
+                #if DEBUG
+                self.conversation?.checkRoute(lost: reasonValue == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue)
+                #endif
                 let outputs = AVAudioSession.sharedInstance().currentRoute.outputs.map(\.uid)
                 if reasonValue == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue || previousOutputs != outputs {
                     self.forgetHeadphones()
@@ -141,6 +175,9 @@ final class AudioSessionController {
         })
         observers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: session, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
+                #if DEBUG
+                self?.conversation?.interrupt()
+                #endif
                 self?.forgetHeadphones()
                 self?.onUnsafeOutput?()
                 self?.practiceRecorder?.cancel()

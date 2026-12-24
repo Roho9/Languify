@@ -62,6 +62,10 @@ final class ListeningSessionManager {
 
     /// Called only from the in-app participant consent alert.
     func startAfterParticipantConsent() async {
+        guard !audioSession.conversationActive else {
+            lastError = "Leave Conversations before starting Live Rewind."
+            return
+        }
         guard audioSession.practiceRecorder == nil else {
             lastError = "Finish your speaking practice before starting Live Rewind."
             return

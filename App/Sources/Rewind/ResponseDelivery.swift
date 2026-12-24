@@ -73,7 +73,7 @@ final class ResponseDelivery: NSObject, AVSpeechSynthesizerDelegate {
 
     @discardableResult
     private func speak(_ text: String, languageCode: String, rate: Float = 0.5, automatic: Bool = false) -> Bool {
-        guard audioSession.practiceRecorder == nil else { return false }
+        guard !audioSession.conversationActive, audioSession.practiceRecorder == nil else { return false }
         let englishFallback = languageCode.hasPrefix("en-") ? AVSpeechSynthesisVoice(language: "en-US") : nil
         guard let voice = AVSpeechSynthesisVoice(language: languageCode) ?? englishFallback else { return false }
         audioSession.refreshRoute()

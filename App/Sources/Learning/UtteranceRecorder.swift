@@ -27,6 +27,10 @@ final class UtteranceRecorder {
 
     func start() async {
         guard state == .idle, attempt == nil else { return }
+        guard !services.audioSession.conversationActive else {
+            errorMessage = "Leave Conversations before recording a practice reply."
+            return
+        }
         guard !services.listening.state.isSessionActive, services.listening.state != .requestingPermission,
               services.audioSession.practiceRecorder == nil else {
             errorMessage = "Stop Live Rewind or other speaking practice before recording."
