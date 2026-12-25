@@ -193,6 +193,63 @@ struct PilotSessionTests {
         #expect(call.review == nil && services.repository.entries().isEmpty && room.stopped)
     }
 
+    @Test func withdrawDuringReviewCancelsBothAndRejectsLateSpeech() async throws {
+        let room = TestRoom()
+        let (call, services) = try await room.begin()
+        defer { call.close() }
+        try room.speak()
+        call.finish()
+        room.publish(.finishing)
+        room.publish(.finished)
+        #expect(call.reviewing)
+        call.end(.revoke)
+        #expect(room.command?.action == .revoke)
+        room.publish(.finished) // queued before withdrawal
+        try room.speak()
+        room.publish(.discarded)
+        await Task.yield()
+        call.savePhrase()
+        call.record()
+        #expect(!call.reviewing && !call.canReview && call.review == nil)
+        #expect(services.repository.entries().isEmpty && call.progress.entries.isEmpty)
+    }
+
+    @Test func repeatStartsFreshAndCancellationAllowsAnotherInvitation() async throws {
+        let room = TestRoom()
+        let (call, _) = try await room.begin(hint: true)
+        defer { call.close() }
+        try room.speak()
+        await room.complete(call)
+        #expect(call.review?.assisted == true)
+        call.seek()
+        #expect(!call.hint && !call.sawHint && call.review == nil)
+        room.publish(.waiting)
+        call.end(.discard)
+        room.publish(.lobby)
+        #expect(call.notice == "Invitation cancelled.")
+        call.seek()
+        #expect(room.command?.action == .seek && call.seeking)
+    }
+
+    @Test func assistanceIsBoundToThisTaskAndRoleEvenIfHidden() throws {
+        let services = try AppServices(inMemoryStore: true, defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        let room = TestRoom()
+        let call = PilotSession(services, transport: room, audio: room)
+        defer { call.close() }
+        call.hint = true
+        call.hint = false
+        #expect(call.sawHint)
+        call.role = .host
+        #expect(!call.sawHint)
+        call.role = .booking
+        #expect(call.sawHint)
+        call.hint = true
+        call.goal = .train
+        #expect(!call.hint && !call.sawHint)
+        call.goal = .restaurant
+        #expect(call.sawHint)
+    }
+
     @Test func noGrantOrUntrustedAddress() async throws {
         for address in ["ws://example.com/pilot", "wss://name@example.com/pilot",
                         "wss://example.com/pilot?token=x", "wss://example.com/other"] {

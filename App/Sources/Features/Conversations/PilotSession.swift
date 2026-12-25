@@ -21,12 +21,23 @@ final class PilotSession {
     var adult = false
     var helper = false
     var coaching = false
-    var goal = ConversationGoal.restaurant
-    var role = ConversationRole.booking
-    var hint = false {
-        didSet { if hint { sawHint = true } }
+    var goal = ConversationGoal.restaurant {
+        didSet { if goal != oldValue { hint = false } }
     }
-    private(set) var sawHint = false
+    var role = ConversationRole.booking {
+        didSet { if role != oldValue { hint = false } }
+    }
+    var hint = false {
+        didSet { if hint && !sawHint { hintedTasks.append(task) } }
+    }
+    // Switching away and back or hiding the hint cannot erase the assistance.
+    private var hintedTasks: [ConversationTask] = []
+    var sawHint: Bool { hintedTasks.contains(task) }
+
+    private func clearHints() {
+        hint = false
+        hintedTasks.removeAll()
+    }
     private(set) var seeking = false
     private(set) var accepting = false
     var keyReady: Bool { Data(base64Encoded: secret)?.count == 32 }
@@ -102,6 +113,7 @@ final class PilotSession {
 
     func seek() {
         guard !seeking, keyReady, ending == nil else { return }
+        if state?.phase == .finished { clearHints() }
         reset()
         seeking = true
         notice = nil
@@ -166,6 +178,7 @@ final class PilotSession {
         }
         if [.blocked, .deleted, .discarded].contains(next.phase) {
             let action = ending
+            if scope != nil || previous?.phase == .finished { clearHints() }
             reset()
             if action == .delete && next.phase != .deleted {
                 notice = "Deletion wasn’t confirmed. Check with the invitation coordinator."
@@ -177,6 +190,12 @@ final class PilotSession {
             } else if next.phase == .blocked {
                 notice = action == .report ? "Pairing blocked. Confirm your report with the invitation coordinator." : "This pairing is blocked."
             } else if notice == nil { notice = "Session closed. No feedback kept." }
+            return
+        }
+        // A cancelled repeat returns only its requester to the lobby.
+        if next.phase == .lobby && ending == .discard {
+            reset()
+            notice = "Invitation cancelled."
             return
         }
         guard ending == nil else { return }
@@ -383,6 +402,7 @@ final class PilotSession {
 
     func end(_ action: PilotCommand.Action) {
         guard [.discard, .revoke, .block, .report, .delete].contains(action) else { return }
+        if scope != nil { clearHints() }
         reset()
         ending = action
         send(action)
@@ -440,8 +460,7 @@ final class PilotSession {
         token = ""
         secret = ""
         adult = false
-        hint = false
-        sawHint = false
+        clearHints()
     }
 }
 #endif

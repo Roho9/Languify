@@ -265,6 +265,12 @@ struct ConversationsView: View {
             else { Text("Your partner finished. Choose whether to keep the agreed private review or discard.") }
             countdown(state)
         case .finished:
+            if state.coaching {
+                Button("Withdraw coaching for both", role: .destructive) { call.end(.revoke) }
+                    .frame(minHeight: 44)
+                Text("Stops pending reviews for both people. Already delivered results and deliberate saves can’t be withdrawn.")
+                    .font(.footnote)
+            }
             finished
             countdown(state)
             accountActions
