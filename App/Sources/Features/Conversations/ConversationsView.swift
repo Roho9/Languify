@@ -94,6 +94,30 @@ struct ConversationsView: View {
         }
     }
 
+    @ViewBuilder
+    private func planningChoice(_ title: String, value: String, @ViewBuilder picker: () -> some View) -> some View {
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.headline)
+                Menu {
+                    picker().pickerStyle(.inline)
+                } label: {
+                    HStack {
+                        Text(value).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 4)
+                        Image(systemName: "chevron.up.chevron.down").font(.footnote).accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 44)
+                }
+                .accessibilityLabel(title)
+                .accessibilityValue(value)
+                .accessibilityIdentifier("pilot.choice.\(title)")
+            }
+        } else {
+            LabeledContent(title, content: picker)
+        }
+    }
+
     private var plan: some View {
         @Bindable var call = call
         @Bindable var prefs = services.preferences
@@ -102,12 +126,12 @@ struct ConversationsView: View {
                 .font(.title.bold()).accessibilityAddTraits(.isHeader)
             Text(call.language.varietyNote).foregroundStyle(.secondary)
             Card {
-                LabeledContent("Situation") {
+                planningChoice("Situation", value: call.goal.title) {
                     Picker("Situation", selection: $call.goal) {
                         ForEach(ConversationGoal.allCases, id: \.self) { Text($0.title).tag($0) }
                     }.labelsHidden()
                 }
-                LabeledContent("My role") {
+                planningChoice("My role", value: call.role == .booking ? "Make a booking" : "Offer options") {
                     Picker("My role", selection: $call.role) {
                         Text("Make a booking").tag(ConversationRole.booking)
                         Text("Offer options").tag(ConversationRole.host)

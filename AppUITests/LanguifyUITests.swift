@@ -24,6 +24,8 @@ final class LanguifyUITests: XCTestCase {
         for _ in 0..<7 { tapContinue() }
         tapVisible("pilot.open")
         tapVisible("pilot.hint")
+        XCTAssertTrue(app.staticTexts["This attempt will count as assisted."].waitForExistence(timeout: 3))
+        XCTAssertEqual(app.buttons["pilot.hint"].label, "Hide phrase")
         snapshot("70-pilot-arabic-dark", expectDark: true)
         XCTAssertTrue(app.buttons["Close"].exists)
         app.buttons["Close"].tap()
@@ -38,9 +40,20 @@ final class LanguifyUITests: XCTestCase {
         tapVisible("language.es")
         for _ in 0..<7 { tapContinue() }
         tapVisible("pilot.open")
+        XCTAssertTrue(app.staticTexts["Situation"].waitForExistence(timeout: 5))
+        snapshot("71-pilot-es-choices")
         reveal(app.buttons["pilot.hint"])
+        XCTAssertGreaterThan(app.staticTexts["Your private objective"].frame.minY, app.staticTexts["My role"].frame.maxY)
         snapshot("72-pilot-es-large-text")
         try app.performAccessibilityAudit(for: [.textClipped, .hitRegion])
+        let role = app.buttons["pilot.choice.My role"]
+        reveal(role)
+        role.tap()
+        let host = app.buttons["Offer options"]
+        XCTAssertTrue(host.waitForExistence(timeout: 3))
+        host.tap()
+        XCTAssertEqual(role.value as? String, "Offer options")
+        XCTAssertTrue(app.staticTexts["Listen to the request and offer alternatives. You’ll get the available times when you both accept."].waitForExistence(timeout: 4))
     }
 
     func testLaunchToResponsiveUI() {
