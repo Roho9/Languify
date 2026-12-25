@@ -31,6 +31,12 @@ for key in ('CFBundleVersion', 'CFBundleShortVersionString'):
 for key in ('NSMicrophoneUsageDescription', 'NSSpeechRecognitionUsageDescription'):
     require(info.get(key), f'Missing {key}')
 require('NSLocalNetworkUsageDescription' not in info, 'Development LAN disclosure in Release')
+require('LANGUIFY_CALL_DISCLOSURE' not in info['NSMicrophoneUsageDescription']
+        and 'private Conversations' not in info['NSMicrophoneUsageDescription'],
+        'Debug voice disclosure in Release')
+binary = (app / info['CFBundleExecutable']).read_bytes()
+for marker in (b'pilot.open', b'-conversations', b'Connect to private room', b'PilotSession', b'ConversationAudio'):
+    require(marker not in binary, f'Private voice pilot marker in Release: {marker!r}')
 require(info['LanguifyStore'] == info['LanguifyAccount'] == 'NO', 'Expected guest configuration')
 require(info.get('CFBundleIcons') and (app / 'Assets.car').is_file(), 'Missing icon or assets')
 require(not any(app.rglob('*.storekit')), 'Test store configuration bundled')
