@@ -91,7 +91,7 @@ check("P08", "Practice stops the microphone and clears its rolling buffer before
 starts = dict(grep(r"\.start\(into:\s*buffer"))
 expected = {"App/Sources/Audio/ListeningSessionManager.swift", "App/Sources/Learning/UtteranceRecorder.swift"}
 callers = dict(grep(r"\.startAfterParticipantConsent\("))
-check("P09", "Only session and practice start taps, with one in-app session consent entry point",
+check("P09", "Only Rewind and practice start rolling buffers, with one in-app Rewind consent entry point",
       len(starts) == 2 and {loc.split(":")[0] for loc in starts} == expected
       and len(callers) == 1 and next(iter(callers)).startswith("App/Sources/Features/Rewind/"),
       f"capture starts: {list(starts)}, consent call: {list(callers)}")
@@ -128,6 +128,22 @@ check("P18", "Tutor and lesson requests require consent and omit saved sentences
       and ordered(tutor, "PracticeRequests.tutor(", "privacyRevision", "api.tutorTurn(", "privacyRevision")
       and ordered(lesson, "PracticeRequests.lesson(", "privacyRevision", "api.lesson(", "privacyRevision"),
       "PracticeRequests, ConversationPracticeView, LessonView")
+
+
+pilot = (APP / "Features/Conversations/PilotSession.swift").read_text()
+voice = (APP / "Audio/ConversationAudio.swift").read_text()
+link = (APP / "Features/Conversations/PilotLink.swift").read_text()
+check("P19", "Private voice requires Debug, launch opt-in and a mutually ready room",
+      all(file.startswith("#if DEBUG") for file in (pilot, voice, link))
+      and 'arguments.contains("-conversations")' in voice and "!AppConfiguration.isRunningTests" in voice
+      and ordered(pilot, "case .active:", "next.room == joinedRoom", "next.room == acceptedRoom", "start(next)")
+      and 'url.scheme == "wss"' in link and "willPerformHTTPRedirection" in link,
+      "ConversationAudio, PilotLink and PilotSession")
+check("P20", "Call media separated from Rewind, outbound recognition consent and local stop",
+      "RollingAudioBuffer" not in voice and "rewind." not in pilot and "link.send(sealed)" in pilot
+      and "self.consent && !self.helper" in pilot and "audio.silence()" in pilot
+      and "window.append(packet" in voice and "source?.setMuted(true)" in voice,
+      "Separate call input, authenticated frames and local consent gate")
 
 
 def check_info(info, suffix, kind):

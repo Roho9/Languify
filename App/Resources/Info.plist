@@ -37,7 +37,7 @@
 	<key>LanguifySupportURL</key>
 	<string>$(LANGUIFY_SUPPORT_URL)</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Start Live Rewind with everyone’s permission to keep up to two minutes in memory, or tap the microphone to practise speaking. Audio is never saved or uploaded.</string>
+	<string>Start Live Rewind with everyone’s permission to keep up to two minutes in memory, or tap the microphone to practise speaking. This audio is never saved or uploaded. $(LANGUIFY_CALL_DISCLOSURE)</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Languify transcribes recent speech on your iPhone so you can understand a phrase and practise a reply in your chosen language.</string>
 	<key>NSSupportsLiveActivities</key>

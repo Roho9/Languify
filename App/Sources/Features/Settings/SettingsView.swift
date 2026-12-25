@@ -15,6 +15,14 @@ struct SettingsView: View {
         @Bindable var prefs = services.preferences
         NavigationStack {
             Form {
+#if DEBUG
+                if PilotSession.enabled {
+                    Section("Speaking history") {
+                        Text("Connect with your invitation to view, export or remove private speaking evidence for this language.")
+                        ConversationEntry()
+                    }
+                }
+#endif
                 if AppConfiguration.accountEnabled {
                     Section("Account") { AccountRow() }
                 }
@@ -164,6 +172,13 @@ struct SettingsView: View {
 private struct HelpView: View {
     var body: some View {
         List {
+#if DEBUG
+            if PilotSession.enabled {
+                Section("Conversations") {
+                    Text("Agree on a time and task with your invited partner. Choose different roles. If voice fails, check microphone access, close Live Rewind and reconnect. Leave at any time. Report blocks the pair. Contact your invitation coordinator for support.")
+                }
+            }
+#endif
             Section("First conversation") {
                 Text("Try a starter phrase in Learn, or add a word in Vocabulary. Review it from memory before revealing the answer.")
             }

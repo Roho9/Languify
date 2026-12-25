@@ -113,6 +113,11 @@ private struct WelcomeStep: View {
                 subtitle: "You understand what they’re saying. When it’s your turn, you reach for English. Practise answering in a language you already know by ear."
             )
             VStack(alignment: .leading, spacing: 20) {
+#if DEBUG
+                if PilotSession.enabled {
+                    Label("Meet your invited partner in Conversations on Home. Voice and private coaching are separate choices.", systemImage: "person.2")
+                }
+#endif
                 Label("Choose from seven languages and try a conversation offline.", systemImage: "bubble.left.and.bubble.right")
                 Label("Use Live Rewind with everyone’s permission to revisit a word you just heard.", systemImage: "waveform.badge.magnifyingglass")
                 Label("Save words in context and practise saying them out loud.", systemImage: "character.book.closed")

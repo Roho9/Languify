@@ -22,6 +22,16 @@ struct HomeView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .accessibilityIdentifier("home.currentLanguage")
                     }
+#if DEBUG
+                    if PilotSession.enabled && !services.listening.state.isSessionActive {
+                        Card {
+                            Label("Speak with your partner", systemImage: "person.2.fill")
+                                .font(.title2.bold())
+                            Text("Choose a five-minute task. Listen for a change and work out a plan together.")
+                            ConversationEntry()
+                        }
+                    }
+#endif
                     listeningCard
 
                     if !services.suggestions.pending.isEmpty {

@@ -15,6 +15,21 @@ final class LanguifyUITests: XCTestCase {
         app.launch()
     }
 
+    func testConversationsOptInAndOfflineExit() {
+        app.terminate()
+        app.launchArguments += ["-conversations", "-ui-testing-dark"]
+        app.launch()
+        tapContinue()
+        tapVisible("language.ar")
+        for _ in 0..<7 { tapContinue() }
+        tapVisible("pilot.open")
+        tapVisible("pilot.hint")
+        snapshot("70-pilot-arabic-dark", expectDark: true)
+        XCTAssertTrue(app.buttons["Close"].exists)
+        app.buttons["Close"].tap()
+        XCTAssertTrue(app.buttons["home.start"].waitForExistence(timeout: 5))
+    }
+
     func testLaunchToResponsiveUI() {
         app.terminate()
         let options = XCTMeasureOptions()
@@ -62,6 +77,7 @@ final class LanguifyUITests: XCTestCase {
 
         XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["home.start"].exists)
+        XCTAssertFalse(app.buttons["pilot.open"].exists)
         snapshot("08-home")
     }
 

@@ -19,6 +19,9 @@ struct LearnView: View {
             ScrollView {
                 VStack(spacing: 14) {
                     SectionHeader(title: "Practise in \(language.displayName)", subtitle: recommendation(due: due))
+#if DEBUG
+                    if PilotSession.enabled { ConversationEntry() }
+#endif
                     LearnLink(title: "Family replies", detail: "Hear or read a question, then build your own answer", symbol: "text.bubble", locked: false) {
                         FirstConversationView()
                     }

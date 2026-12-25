@@ -132,6 +132,12 @@ final class AppServices {
             notice = "Couldn’t remove the temporary export. Unlock your iPhone and try again."
             return
         }
+#if DEBUG
+        guard PilotHistory.clear() else {
+            notice = "Couldn’t clear local pilot progress. Unlock and try again."
+            return
+        }
+#endif
         guard repository.deleteAll() else { return }
         let serverOK = await account.deleteAccount()
         requiresLocalRelaunch = usesCloudStore

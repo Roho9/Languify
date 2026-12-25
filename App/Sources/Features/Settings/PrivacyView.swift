@@ -16,6 +16,14 @@ struct PrivacyView: View {
                 Text("Get agreement from everyone before sharing text. To enable this here, end the current session. Turning it off stops listening and cancels pending work. Text already sent cannot be recalled.")
             }
 
+#if DEBUG
+            if PilotSession.enabled {
+                Section("Private Conversations") {
+                    Text("Voice goes live to your invited partner through an encrypted relay. They could record externally. Coaching needs both people’s permission and processes each learner’s own speech on their iPhone. Leave to discard pending feedback.")
+                    Text("Connect in Conversations to delete the separate pilot account or export its speaking history. Deleting app history clears local pilot observations. It does not revoke the invitation or erase safety reports.")
+                }
+            }
+#endif
             Section("How audio is handled") {
                 PrivacyRow(symbol: "hand.raised", text: "Start a session or tap the microphone for practice. Check the microphone indicator and the app’s listening status. Listening can continue when locked.")
                 PrivacyRow(symbol: "memorychip", text: "The rolling window holds 30 seconds to two minutes in memory. Pausing stops new audio. Stop clears the window.")
@@ -76,6 +84,11 @@ struct DataManagementView: View {
             }
 
             Section {
+#if DEBUG
+                if PilotSession.enabled {
+                    Text("Delete your separate pilot account in Conversations first. Both options below clear local speaking history only for the pilot.")
+                }
+#endif
                 Button("Delete learning history", role: .destructive) { confirmHistory = true }
                 Button("Delete all my data", role: .destructive) { confirmAll = true }
                     .disabled(services.account.isWorking || services.isDeleting)
@@ -94,6 +107,12 @@ struct DataManagementView: View {
                 discardExport()
                 guard services.repository.deleteLearningHistory() else { return }
                 services.rewind.clearSessionHistory()
+#if DEBUG
+                guard PilotHistory.clear() else {
+                    deletionMessage = "Journal review history cleared. Couldn’t remove pilot history. Unlock and retry."
+                    return
+                }
+#endif
                 services.preferences.resetLearningHistory()
                 deletionMessage = "Learning history deleted."
             }

@@ -44,7 +44,7 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIBackgroundModes: [audio, remote-notification]
         NSSupportsLiveActivities: true
-        NSMicrophoneUsageDescription: "Start Live Rewind with everyone’s permission to keep up to two minutes in memory, or tap the microphone to practise speaking. Audio is never saved or uploaded."
+        NSMicrophoneUsageDescription: "Start Live Rewind with everyone’s permission to keep up to two minutes in memory, or tap the microphone to practise speaking. This audio is never saved or uploaded. $(LANGUIFY_CALL_DISCLOSURE)"
         NSSpeechRecognitionUsageDescription: "Languify transcribes recent speech on your iPhone so you can understand a phrase and practise a reply in your chosen language."
         LanguifyAPIBaseURL: "$(LANGUIFY_API_BASE_URL)"
         LanguifyProvider: "$(LANGUIFY_AI_PROVIDER)"
@@ -65,7 +65,7 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
       configs:
         Debug:
-          INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Development builds can use a language model on your local network to explain text you choose to share."
+          INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Use your local network for shared text explanations or an invited partner voice call through a private relay."
     scheme:
       testTargets: [LanguifyTests, LanguifyUITests]
       gatherCoverageData: true

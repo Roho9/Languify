@@ -2,4 +2,5 @@
 LANGUIFY_PUSH_ENVIRONMENT = development
 LANGUIFY_ENABLE_ACCOUNT = YES
 LANGUIFY_ENABLE_STORE = YES
+LANGUIFY_CALL_DISCLOSURE = In private Conversations, your invited partner hears your live voice after you both join.
 #include? "Local.xcconfig"
