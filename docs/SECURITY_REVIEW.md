@@ -27,3 +27,9 @@ Review [Apple’s developer agreement](https://developer.apple.com/support/terms
 ## Incident response
 
 Close affected ingress or disable the unsafe feature. Preserve only sanitized timing, app build and request category. Invalidate exposed sessions, rotate compromised credentials and verify backups honor deletions. Assess notification obligations with counsel, ship a regression test, verify recovery against synthetic traffic and obtain approval before reopening. A deployed configuration can differ from this repository.
+
+## Additional boundary for private voice
+
+[ADR-13 and ADR-14](ARCHITECTURE_DECISIONS.md) govern a separate Debug-only WSS endpoint. Trust the operator for eligibility, TLS, consent signaling, availability, ledger integrity and metadata. Pair-only media depends on direct key exchange, uncompromised endpoints and the delivered client. It cannot prevent an external recording or a participant using a modified client. No assumption of protection against a compromised coordinator fabricating consent. Never treat the bearer as proof of age or as a public identity solution.
+
+Before widening access, independently test credential theft and rotation, device binding, reconnect under partition, disclosure scope, deletion under restore, voice retention in diagnostics, echo and spoken prompt injection, first-seconds abuse, appellant access and real operator response. Audit the final build, hosting, trust chain, telemetry, retention, region, key distribution and support channel. Stop and keep matching closed if any safety write or delivery confirmation is inconclusive. See [pilot decisions](CONVERSATIONS.md).

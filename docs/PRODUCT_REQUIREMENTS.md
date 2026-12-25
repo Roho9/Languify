@@ -2,6 +2,10 @@
 
 A receptive bilingual understands everyday speech but can struggle to answer in the same language. The first useful outcome is a reply the learner can say from memory in a familiar situation. Make that possible without a server, account, microphone or speech download.
 
+## Current priority · Conversations
+
+In explicitly enabled private builds lead with an invited human exchange. Require verified adult eligibility through a controlled operator, matching goals and complementary roles, two acceptances, two readiness confirmations and separate opt-ins to isolated on-device feedback. Provide immediate exit, mute, block and report without coaching. Offer a supported strength and optional next phrase, hide it for a changed-condition retry, then let the learner choose whether to save vocabulary or evidence. Maintain independent language profiles. Use [fresh-task transfer](benchmarks/LearningStudyProtocol.md) as the eventual measure of benefit. Hold estimates and wider matching until validated. [Pilot scope and tradeoffs](CONVERSATIONS.md) apply. Keep the guest requirements below.
+
 ## Learning experience
 
 1. Offer the same offline path in **French, Hindi, Malayalam, Mandarin Chinese, Modern Standard Arabic, Spanish and Tamil**. Use English for the interface and explanations. Identify the variety taught, particularly where home dialects may differ. See the [language guide](MULTILINGUAL.md).

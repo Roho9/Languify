@@ -113,3 +113,7 @@ The proposed distribution build is guest-only with purchases disabled. The Apple
 ## Backend
 
 See [BACKEND.md](BACKEND.md).
+
+## Private voice experiment
+
+The [Conversations decision record](CONVERSATIONS.md) supplements the guest architecture. The Debug sheet owns one short-lived PilotSession and PilotLink. AppServices supplies a shared audio-session owner, local transcriber, language preferences and Vocabulary repository. ConversationInput converts the processed mic on a bounded worker. PilotMedia encrypts the outgoing PCM, while ConversationWindow can isolate the learner’s turns only after consent. The reverse path terminates at the player. No call data enters the Rewind buffer or service. A new authenticated socket, ticket and local generation fence old callbacks. See the [relay contract](../backend/pilot.md) and [data controls](PRIVACY.md).

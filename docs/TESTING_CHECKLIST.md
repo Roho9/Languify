@@ -95,3 +95,19 @@ Repeat D1–D10 for each row of the [language matrix](MULTILINGUAL.md). Use inve
 | G2 | Largest Dynamic Type size | No clipped text in cards | |
 | G3 | Reduce Motion | Waveform does not animate | |
 | G4 | Start Quick Check, play a word if available and change language in Profile. Repeat during speaking practice | Prior audio stops. Learn reopens with the new language and no previous questions, prompts or partial score. | |
+
+## H. Conversations · private Debug only, physical checks pending
+
+Use the [operator runbook](../backend/pilot.md) for controlled, explicitly consenting endpoints, isolated test profiles and invented speech. No recordings, private identifiers or bypass of certificate checks. Use two iPhones in acoustically separate rooms. Perform H1–H9 per course, both roles and both tasks.
+
+| ID | Exercise | Stop or pass criterion |
+|---|---|---|
+| H1 | Normal build and Debug without opt-in, then enable and inspect Home, Learn and Profile | No room traffic, new mic or call UI until enabled. Offline Family replies still works. Check large text, Reduce Motion, VoiceOver focus, Arabic line direction and active capture announcements. |
+| H2 | Wrong invitation, invalid certificate, absent or blocked peer, mismatched goal, duplicate socket, decline, expiry, one acceptance or readiness only | No voice, no fallback to guest, visible recovery. After a delayed iOS grant, cancellation wins. |
+| H3 | Start Rewind then try a call. Reverse, including Siri, practice mic and pronunciation | Single audio owner, no mixed capture or automatic private playback. Stop and recheck A, B and C cases after teardown. |
+| H4 | Two independent, distinct test phrases. Test all four consent combinations, helper, missing model, speaker, wired and AirPods HFP | Only two opt-ins with a local headset can produce learner observations. No partner words enter review. Confirm echo, overlap, quiet starts, dropped negatives and uncertain alternatives cause abstention. No pronunciation grade. |
+| H5 | Rapid mute cycles, background, lock, incoming phone call, Bluetooth loss, reroute, media reset | Stop outgoing frames and analysis on mute. Leave immediately on route loss or interruption. Fail any unintended speaker audio. No restart from a stale callback. |
+| H6 | Disconnect, high loss, stall, Wi-Fi change and reconnect. Send old grants, frames and actions | No replay. No media until both rejoin, new epoch, coaching off. No queued stale audio or old review. Record setup, lag and recovery p50/p95 and sample sizes. |
+| H7 | Finish vs discard, revoke during recognition, peer withdrawal, stale model completion, language or account change | Immediate local media stop. Only two finishes permit review. No late card, speech, export, model write or progress after cancellation. Measure finish to first useful feedback separately. |
+| H8 | Hide hint, request help, finish, edit, retry, keep, remove, save, reopen, export, reset | Distinguish assisted turns and edits. Keep example only in selected Vocabulary with FSRS, no transcript. Verify a new Keychain identity cannot open old progress and expired evidence disappears on next access. |
+| H9 | Abuse with coaching off, block/report during and after call, restart, retry entry, kill relay, delete disposable account | Stop immediately. Verify the permanent stop, restricted report data, operator contact, appeal, expiry and honest incomplete-deletion state. No grading or new pairing while blocked. |

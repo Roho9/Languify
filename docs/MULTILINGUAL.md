@@ -4,6 +4,8 @@ Research and engineering notes · 19 December 2026
 
 Languify is for people who understand a familiar language more readily than they can answer in it. Someone may follow a whole conversation and still need help finding the first word of a reply. They may know what a phrase sounds like and have little experience reading it. The interface and explanations are in English. Learners choose a practice language and can change it at any time.
 
+The [Conversations pilot](CONVERSATIONS.md) adds booking and train tasks for both roles in all seven courses. Treat the authored examples as candidate phrases. Have fluent speakers check register, regional meaning, pronunciation guides and natural replies independently. Validate device recognition separately. Unsupported or mixed utterances can receive no suggestion without lowering a learner’s profile.
+
 ## Why these five additions
 
 We counted total speakers worldwide, including people who learned the language later, then excluded English. The [2026 comparison of Ethnologue and Unicode CLDR](https://accessmultilingual.com/resources/most-spoken-languages-in-the-world) reproduces the individual-language ranking and explains why estimates differ. Mandarin Chinese, Hindi and Spanish place second through fourth worldwide. Standard Arabic and French place fifth and sixth. Their order changed between editions, but both are in the same group. This metric describes reach. It cannot tell us how many receptive bilinguals would want each course.

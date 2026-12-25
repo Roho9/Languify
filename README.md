@@ -4,6 +4,10 @@ You understand the question at the dinner table. When it’s your turn, the answ
 
 The English interface offers the same offline practice in **French, Hindi, Malayalam, Mandarin Chinese, Modern Standard Arabic, Spanish and Tamil**. Each language has six family conversations and 21 starter words and phrases. See the [language guide](docs/MULTILINGUAL.md) for the varieties, writing systems and limits of this coverage.
 
+## Private Conversations pilot
+
+The current development priority is a five-minute exchange with a real invited partner. Both people choose to join, get different information and work out a plan. Coaching is optional. [Try it in Debug](docs/CONVERSATIONS.md) or run `scripts/test-pilot.sh` on macOS after installing backend dependencies. The guest release stays unchanged.
+
 ## Try a reply
 
 Pick a language during setup or open **Learn → Family replies**. For example, if you hear *¿Qué quieres tomar?*, explore *quieres* and try answering *Quiero agua, gracias.* Save the word with its context, put the reply together, then hide it and say it from memory. Mark where you needed help so Learn can bring you back to that conversation.

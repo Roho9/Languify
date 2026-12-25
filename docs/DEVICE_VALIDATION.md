@@ -17,3 +17,7 @@ For each failure record reproduction, expected behavior, observed state, severit
 Use the [seven-language cases](../backend/bench/rewind-speed.md) with invented speech. With everyone’s agreement and a private output route, repeat an authored question, then a novel sentence, a word hint, a negative sentence and an ambiguous request in each language. Record the interval from asking to the first audible **correct** answer separately from the card time. Check the card’s transcript and timing details. Count local matches, fallbacks, wrong answers, timeouts and abstentions. Include first use after idle and warm runs. Keep only timings and aggregate judgments.
 
 Repeat with a 120-second window, competing questions, weak speech, mixed English and a disconnected service. Check that an old response never replaces a newer card or interrupts its automatic speech. Stop during transcription and generation, switch language and disconnect AirPods before playback. Verify the guest usage count stays unchanged on a local match. [Rewind measurements](benchmarks/RewindLatency.md) exclude device and audio costs.
+
+## Private calls
+
+Use [H1–H9](TESTING_CHECKLIST.md#h-conversations--private-debug-only-physical-checks-pending) on both devices with the existing Rewind cases before and after. Verify AirPods HFP voice separately from Rewind’s preferred built-in input and private A2DP response route. Measure first correct **audible** answer in addition to time to card. No physical result may be inferred from a socket, simulator, microphone icon or Mac benchmark.

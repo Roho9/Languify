@@ -29,3 +29,9 @@ Use the [paired runner](../../backend/bench/rewind-speed.md). Include the option
 ## Private iPhone check
 
 On a Mac with the local development config, dependencies and installed model, open the launcher, enter the test iPhone’s Wi-Fi address and wait for readiness. This developer-only HTTP connection is unencrypted. Use invented speech on trusted private Wi-Fi. The launcher allows the selected phone and Mac, uses an in-memory guest store and stops after an hour. Run with `--self-test` to check the Mac alone. Rebuild the current app in Xcode for client changes. Follow the [hardware protocol](../DEVICE_VALIDATION.md) before reporting time to first audible answer.
+
+## Powered comparison on 24 December 2026
+
+At `16b0689` on an externally powered M5 Pro, alternate full and compact first for 49 invented pairs including the mixed group. One pass, seed 42, Ollama 0.40.8, resident Gemma 3 27B, shipping temperatures. Of 49 in each arm, 29 full and 47 compact passed automated screens. Request errors fell from five to zero. The compact arm returned 34 answers, eight clarifications and seven withholdings. For **21 matched pairs** in which both answered and passed, processing median fell from 27.8 to 5.7 seconds and p95 from 33.0 to 12.0 seconds. These measures exclude iPhone recognition, network, rendering and sound.
+
+The scorer returned 1 for new flags. Keep the Mandarin expanded “I would like” gloss and the competing Tamil negative and affirmative readings open. The latter received clarification. Preserve these outcomes pending independent evaluation. A separate 22-test Mac replay included all 49 updated responses. Repeat the hardware procedure above before claiming improvement at the ear.

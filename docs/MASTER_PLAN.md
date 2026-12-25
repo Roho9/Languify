@@ -1,6 +1,6 @@
 # Engineering backlog
 
-Updated 2026-12-23. [Status](STATUS.md) records evidence. P0 blocks the public launch. P1 protects quality before a broader beta. Owner names refer to [workstreams](AGENT_COORDINATION.md). Each row separates implementation and observed acceptance.
+Updated 2026-12-25. [Status](STATUS.md) records evidence. P0 blocks the public launch. P1 protects quality before a broader beta. Owner names refer to [workstreams](AGENT_COORDINATION.md). Each row separates implementation and observed acceptance.
 
 | ID / phase | Priority · owner | Dependencies | Status · acceptance | Evidence · open constraint |
 |---|---|---|---|---|
@@ -15,8 +15,11 @@ Updated 2026-12-23. [Status](STATUS.md) records evidence. P0 blocks the public l
 | LF-40 · Presentation | P1 · UX, QA | LF-30 | Inspect screens, largest text size, dark mode, VoiceOver, Reduce Motion. Approve icon provenance and listing images | 61c2b34, [design](DESIGN.md). Simulator evidence in status. Hardware and visual sign-off open. |
 | LF-50 · Hosted API | P0 · Infrastructure | LF-00 | Local hardening implemented. Verify install ownership, TLS boundary, persistent recovery and spend ceiling in staging | 081b7b5, dc61990. Gateway, attestation, hosting and processor approval outstanding. |
 | LF-51 · Billing and account | P1 · Apple, Infrastructure | LF-50, founder decision | Deferred and gated. Require Apple revocation, purchase binding, grace and revocation tests and approved terms before enabling | Guest release defaults, c741ae6. No price or subscription activation. |
-| LF-60 · Safety | P0 · Privacy, Review | LF-10, LF-20, LF-50 | Initial review complete. Require device and network tests plus final independent review of exact candidate | [Threat model](SECURITY_REVIEW.md), 16 source checks. Remaining cloud, logging, legacy identity and retention questions. |
+| LF-60 · Safety | P0 · Privacy, Review | LF-10, LF-20, LF-50 | Initial review complete. Require device and network tests plus final independent review of exact candidate | [Threat model](SECURITY_REVIEW.md), 18 source checks. Remaining cloud, logging, legacy identity and retention questions. |
 | LF-70 · TestFlight | P0 · Release | LF-11, LF-20, LF-31, LF-40, LF-50, LF-60 | Blocked. Validate signed archive and distribute only after founder approval | Team assets, verified API and iPhone acceptance required. |
 | LF-80 · Store | P0 · Release, founder | LF-70 | Draft packet ready. Require approved copy, screenshots, rating, disclosures, legal review and explicit submission approval | [Packet](APP_STORE_RELEASE.md). No submission or public availability. |
+| LF-90 · Conversations | P0 · Product and Audio | LF-10, LF-21, LF-31 | First engineering priority. Debug fixed-pair path, seven languages, two tasks and two roles. Require two iPhones and H1–H9 before device acceptance | [Runbook](CONVERSATIONS.md). Live routes, latency and attribution open. |
+| LF-91 · Private evidence | P0 · Pedagogy | LF-90 | Local example matching, optional AI drill, retry and separate history. Require delayed independent transfer and blinded calibration before grading | [Study](benchmarks/LearningStudyProtocol.md). Keep estimates withheld. |
+| LF-92 · Safe matching | P0 · Safety and service | LF-90, LF-60 | Fixed pair only. No public or reciprocal queue. Establish verified identities, filtering, response coverage, region policy and supply before expanding | [Risk controls](SECURITY_REVIEW.md). Founder approval required. |
 
-Next, prioritize a private hardware session with invented inputs, then a consented language evaluation. In parallel build and validate the authenticated private gateway against the guest contract before enabling real cloud text.
+Next, complete the two-phone pilot with controlled endpoints and the Rewind hardware matrix in parallel. The former Rewind-only sequencing is superseded. Preserve every existing release gate.

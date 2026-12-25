@@ -1,8 +1,21 @@
-# Languify release status · 23 December 2026
+# Languify release status · 25 December 2026
 
 **Public launch remains blocked.** Languify keeps the offline learning experience available when speech models, credentials or a trusted service are unavailable. The first distribution configuration is guest-only with optional iCloud. Account linking and purchases remain disabled. No public AI endpoint, price or release date has been selected.
 
-## Live Rewind speed
+## Conversations · first engineering priority
+
+The [Debug pilot](CONVERSATIONS.md) is available with `-conversations`. A prearranged pair can choose a five-minute task in any of the seven courses. There are two situations, two private roles, separate consent for coaching, a fluent helper option and a changed-condition retry. See the [operator runbook](../backend/pilot.md) before using two controlled endpoints. No public discovery, external testing, deployed service or automatic enrollment. Live Rewind stays separate.
+
+| Local check | Evidence and limits |
+|---|---|
+| Pairing and media | Two Swift clients used the real Fastify relay over loopback WSS. They exchanged 200 encrypted synthetic PCM packets, finished together and used separate text fixtures for review and retry. No microphone, acoustic echo or real speech recognition in that test. |
+| Logic and service | 120 LanguifyKit, 9 benchmark, 7 Python and 246 backend tests including loopback. TypeScript, build, 18 source privacy checks and short shipping buffer regression passed. Offline replay admitted 94 of 98 historical responses. The four existing rejections remain under review. |
+| App | iOS 26.5 Simulator on Xcode 27.3. Full run of 68 app tests and 16 journeys plus a focused run of 73 app tests and both Conversations journeys. These counts overlap. Unsigned guest Release bundle and widget verified. Simulator checks cannot verify AirPods, mic attribution, Siri or real VoiceOver navigation. |
+| Coaching | The local Mac model selected an approved drill on invented input. A separate attempt returned no drill. Keep the authored review available independently. No claim of general correction, speaker approval or proficiency accuracy. Private observations stay separate by person and language. Levels stay at Gathering evidence pending [blinded validation](benchmarks/LearningStudyProtocol.md). |
+
+Use [main CI](https://github.com/Roho9/Languify/actions/workflows/ci.yml?query=branch%3Amain) to check hosted execution for the exact commit. A queued or cancelled job does not verify a build. See [the backlog](MASTER_PLAN.md) for LF-90 through LF-92.
+
+## Live Rewind speed · 23 December baseline
 
 The [latency investigation](benchmarks/RewindLatency.md) covers the 27B model, a smaller response format, the private Mac launcher and 39 authored questions eligible for on-device answers. No app API or recording-window change. The first trial included machine suspension, timeouts, a poor Mandarin reply gloss and an English sentence treated as French. Those measurements cannot establish a speedup or language parity.
 
@@ -71,8 +84,8 @@ With that fix, the Swift compiler emitted Debug modules for LanguifyKit, the app
 
 ## Gates and next actions
 
-1. Run the [hardware checks](DEVICE_VALIDATION.md) on signed iPhones with AirPods. Start with synthetic speech, permission changes, interruption, lock, Stop, Bluetooth loss, deletion and offline behavior. Verify both language assets and Siri separately. Do not use private family recordings as test fixtures.
-2. Run consented, bilingual evaluation with reviewers. Validate lesson text and model quality separately. Confirm actual capabilities before finalizing store copy and screenshots.
+1. With approval for device signing, run H1–H9 on two controlled iPhones in separate rooms. Test both headset routes and coaching consent combinations before wider use. Run the Live Rewind [hardware checks](DEVICE_VALIDATION.md) on signed iPhones with AirPods. Start with synthetic speech, permission changes, interruption, lock, Stop, Bluetooth loss, deletion and offline behavior. Verify both language assets and Siri separately. Do not use private family recordings as test fixtures.
+2. After separate study approval, run consented, bilingual evaluation with reviewers. Validate lesson text and model quality separately. Confirm actual capabilities before finalizing store copy and screenshots.
 3. Approve the processor, retention, budget and hosting. Implement and verify installation ownership at the gateway, TLS, backups, restore and monitoring in staging. Publish and verify privacy and support URLs, then perform end-to-end privacy review.
 4. Verify rights, disclosures, program membership, app identifiers, signing, CloudKit and export classification. The local signing check reported zero valid identities. Complete the [submission packet](APP_STORE_RELEASE.md) and [release checklist](RELEASE_CHECKLIST.md) with founder approval.
 
