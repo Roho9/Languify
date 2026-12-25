@@ -227,13 +227,7 @@ final class LanguifyUITests: XCTestCase {
         app.tabBars.buttons["Vocabulary"].tap()
         snapshot("20-vocab-empty")
         app.buttons["Add a word yourself"].tap()
-        let translit = app.textFields["vocabulary.reading"]
-        XCTAssertTrue(translit.waitForExistence(timeout: 3))
-        translit.tap()
-        translit.typeText("madi")
-        let meaning = app.textFields["English meaning"]
-        meaning.tap()
-        meaning.typeText("laziness")
+        enterWord("madi", meaning: "laziness")
         app.buttons["Save"].tap()
 
         XCTAssertTrue(app.staticTexts["madi"].waitForExistence(timeout: 3))
@@ -258,10 +252,7 @@ final class LanguifyUITests: XCTestCase {
         completeOnboarding()
         app.tabBars.buttons["Vocabulary"].tap()
         app.buttons["Add a word yourself"].tap()
-        app.textFields["vocabulary.reading"].tap()
-        app.textFields["vocabulary.reading"].typeText("vellam")
-        app.textFields["English meaning"].tap()
-        app.textFields["English meaning"].typeText("water")
+        enterWord("vellam", meaning: "water")
         app.buttons["Save"].tap()
         let cell = app.staticTexts["vellam"]
         XCTAssertTrue(cell.waitForExistence(timeout: 3))
@@ -311,6 +302,23 @@ final class LanguifyUITests: XCTestCase {
     }
 
     // MARK: Helpers
+
+    // A hosted simulator delivered only the initial "l" from a single
+    // typeText("laziness") event. Observe each keystroke before continuing,
+    // so Save never races input and a dropped character fails at its source.
+    private func enterWord(_ reading: String, meaning: String) {
+        for (identifier, text) in [("vocabulary.reading", reading), ("English meaning", meaning)] {
+            let field = app.textFields[identifier]
+            XCTAssertTrue(field.waitForExistence(timeout: 5))
+            field.tap()
+            var typed = ""
+            for character in text {
+                typed.append(character)
+                field.typeText(String(character))
+                XCTAssertEqual(field.value as? String, typed)
+            }
+        }
+    }
 
     private func reveal(_ element: XCUIElement) {
         XCTAssertTrue(element.waitForExistence(timeout: 4))
