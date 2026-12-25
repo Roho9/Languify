@@ -57,6 +57,7 @@ nonisolated final class ConversationInput: Sendable {
                 await failed()
                 return
             }
+            converter.primeMethod = .none
             var lastGate: UInt64?
             var expected: Double?
             var startMS = 0
@@ -99,7 +100,10 @@ nonisolated final class ConversationInput: Sendable {
 
     static func convert(_ samples: [Float], using converter: AVAudioConverter) -> [Int16]? {
         let count = AVAudioFrameCount(samples.count)
-        let capacity = AVAudioFrameCount(Double(count) * 16_000 / converter.inputFormat.sampleRate) + 256
+        // Preserve fractional carry between buffers without requesting an extra
+        // block of audio that has not yet arrived.
+        guard count > 0 else { return nil }
+        let capacity = AVAudioFrameCount(ceil(Double(count) * 16_000 / converter.inputFormat.sampleRate))
         guard let source = AVAudioPCMBuffer(pcmFormat: converter.inputFormat, frameCapacity: count),
               let destination = source.floatChannelData?[0],
               let output = AVAudioPCMBuffer(pcmFormat: converter.outputFormat, frameCapacity: capacity) else { return nil }

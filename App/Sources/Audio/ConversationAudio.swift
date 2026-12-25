@@ -73,6 +73,8 @@ final class ConversationAudio {
 
     init(services: AppServices) { self.services = services }
 
+    isolated deinit { stop() }
+
     private static func currentRoute() -> [String]? {
         let route = AVAudioSession.sharedInstance().currentRoute
         guard route.outputs.count == 1, let output = route.outputs.first,

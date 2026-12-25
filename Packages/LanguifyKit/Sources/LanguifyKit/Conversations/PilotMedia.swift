@@ -42,7 +42,7 @@ public struct PilotMedia: Sendable {
         guard generation == epoch, sequence > received else { throw Failure.invalid }
         let box = try ChaChaPoly.SealedBox(combined: frame.dropFirst(8))
         let pcm = try ChaChaPoly.open(box, using: key, authenticating: incoming + header)
-        hasGap = hasGap || sequence != received + 1
+        hasGap = sequence != received + 1
         received = sequence
         return pcm
     }
