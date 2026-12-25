@@ -199,6 +199,104 @@ describe("Private invitation, consent and admission", () => {
     expect(pair.state("b")).toMatchObject({ phase: "finished", coaching: true });
   });
 
+  it.each([false, true])("cancels only the repeat, rejects its replay and supports a fresh seek (reconnect %s)", reconnect => {
+    const { pair, active, finish } = fixture();
+    active(); finish();
+    const review = pair.state("b");
+    pair.act("a", seek(pair.state("a"), booking));
+    const cancel = { ...scoped(pair.state("a")), action: "discard" } as const;
+    pair.act("a", cancel);
+    expect(pair.state("a")).toMatchObject({ phase: "lobby", coaching: false, mine: false, expires: 0 });
+    expect(pair.state("a").language).toBeUndefined();
+    expect(pair.state("a").ticket).not.toBe(cancel.ticket);
+    expect(pair.state("b")).toEqual(review);
+    if (reconnect) {
+      pair.disconnect("a");
+      pair.connect("a");
+    }
+    pair.act("a", cancel);
+    expect(pair.state("b")).toEqual(review);
+    pair.act("a", seek(pair.state("a"), booking));
+    pair.act("a", cancel);
+    expect(pair.state("a").phase).toBe("waiting");
+    pair.act("b", seek(review, host));
+    expect(pair.state("a").phase).toBe("offer");
+    pair.act("a", cancel);
+    expect(pair.state("b").phase).toBe("offer");
+  });
+
+  it("bounds a repeat by two minutes and the existing review deadline", () => {
+    const { pair, active, finish, advance } = fixture();
+    active(); finish();
+    const review = pair.state("b");
+    pair.act("a", seek(pair.state("a"), booking));
+    expect(pair.state("a").expires).toBe(review.expires - 180_000);
+    advance(120_000);
+    expect(pair.tick()).toBe(true);
+    expect(pair.state("a")).toMatchObject({ phase: "lobby", mine: false, coaching: false });
+    expect(pair.state("b")).toEqual(review);
+    advance(170_000);
+    pair.act("a", seek(pair.state("a"), booking));
+    expect(pair.state("a").expires).toBe(review.expires);
+    advance(10_000);
+    expect(pair.tick()).toBe(true);
+    expect(pair.state("a").phase).toBe("discarded");
+    expect(pair.state("b").phase).toBe("discarded");
+  });
+
+  it("processes the peer's simultaneous seek or withdrawal as a repeat expires", () => {
+    for (const withdraw of [false, true]) {
+      const { pair, active, finish, advance, send } = fixture();
+      active(); finish();
+      pair.act("a", seek(pair.state("a"), booking));
+      advance(120_000);
+      if (withdraw) {
+        send("b", "revoke");
+        expect(pair.state("a").phase).toBe("discarded");
+        expect(pair.state("b").phase).toBe("discarded");
+      } else {
+        pair.act("b", seek(pair.state("b"), host));
+        expect(pair.state("a").phase).toBe("lobby");
+        expect(pair.state("b").phase).toBe("waiting");
+        pair.act("a", seek(pair.state("a"), booking));
+        expect(pair.state("b").phase).toBe("offer");
+      }
+    }
+  });
+
+  it("withdraws both sides even with a pending repeat", () => {
+    const { pair, active, finish, send } = fixture();
+    active(); finish();
+    pair.act("b", seek(pair.state("b"), host));
+    send("b", "revoke");
+    expect(pair.state("a")).toMatchObject({ phase: "discarded", coaching: false });
+    expect(pair.state("b")).toMatchObject({ phase: "discarded", coaching: false });
+  });
+
+  it.each([false, true])("honors the exact waiting cancellation crossing a second seek (compatible %s)", compatible => {
+    const { pair, active, finish } = fixture();
+    active(); finish();
+    pair.act("b", seek(pair.state("b"), host));
+    const cancel = { ...scoped(pair.state("b")), action: "discard" } as const;
+    pair.act("a", seek(pair.state("a"), compatible ? booking : host));
+    expect(pair.state("a").phase).toBe(compatible ? "offer" : "waiting");
+    if (compatible) pair.act("a", { ...scoped(pair.state("a")), action: "accept", coaching: false });
+    pair.act("b", cancel);
+    expect(pair.state("a").phase).toBe("discarded");
+    expect(pair.state("b").phase).toBe("discarded");
+  });
+
+  it("expires a crossed cancellation when its sender accepts the next offer", () => {
+    const { pair, active, finish } = fixture();
+    active(); finish();
+    pair.act("a", seek(pair.state("a"), booking));
+    const cancel = { ...scoped(pair.state("a")), action: "discard" } as const;
+    pair.act("b", seek(pair.state("b"), host));
+    pair.act("a", { ...scoped(pair.state("a")), action: "accept", coaching: true });
+    pair.act("a", cancel);
+    expect(pair.state("a")).toMatchObject({ phase: "offer", mine: true });
+  });
+
   it("requires two finishes and preserves private review until mutual reuse", () => {
     const { pair, send, active } = fixture();
     active();

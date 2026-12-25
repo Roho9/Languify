@@ -17,7 +17,9 @@ export class Pair {
   private expires = 0;
   private callDeadline = 0;
   private choices: Partial<Seats<Choice>> = {};
-  private repeat: Partial<Seats<Choice>> = {};
+  // The first repeat request is private while the peer is still reviewing.
+  private repeat?: { id: Member; choice: Choice; expires: number };
+  private crossedCancel?: { id: Member; room: string; ticket: string };
   private consent: Partial<Seats<boolean>> = {};
   private readonly online = new Set<Member>();
   private readonly acted = new Set<Member>();
@@ -33,6 +35,8 @@ export class Pair {
 
   private enter(phase: Phase, ttl = 0) {
     this.phase = phase;
+    this.repeat = undefined;
+    this.crossedCancel = undefined;
     this.departed.clear();
     this.acted.clear();
     this.expires = ttl ? this.now() + ttl : 0;
@@ -42,7 +46,6 @@ export class Pair {
   private end(phase: "blocked" | "discarded") {
     this.room = randomUUID();
     this.choices = {};
-    this.repeat = {};
     this.consent = {};
     this.enter(phase);
   }
@@ -54,12 +57,17 @@ export class Pair {
     return true;
   }
 
+  private leaveReview(id: Member) {
+    this.departed.add(id);
+    if (this.repeat?.id === id) this.repeat = undefined;
+    this.acted.delete(id);
+    this.tickets[id] = ticket();
+  }
+
   disconnect(id: Member) {
     if (!this.online.delete(id)) return;
     if (this.phase === "finished") {
-      this.departed.add(id);
-      delete this.repeat[id];
-      this.acted.delete(id);
+      this.leaveReview(id);
       if (!this.online.size) this.end("discarded");
       return;
     }
@@ -76,38 +84,50 @@ export class Pair {
   }
 
   tick() {
-    if (!this.expires || this.now() < this.expires) return false;
-    this.end("discarded");
+    if (this.expires && this.now() >= this.expires) {
+      this.end("discarded");
+      return true;
+    }
+    if (!this.repeat || this.now() < this.repeat.expires) return false;
+    this.leaveReview(this.repeat.id);
     return true;
   }
 
   state(id: Member, signal?: Signal): Snapshot {
     const other = peer(id);
     const blocked = this.phase === "blocked";
-    const phase = this.deleted.has(id) ? "deleted" : this.departed.has(id) ? "lobby" : this.repeat[id] ? "waiting"
+    const pending = this.repeat?.id === id ? this.repeat : undefined;
+    const phase = this.deleted.has(id) ? "deleted" : this.departed.has(id) ? "lobby" : pending ? "waiting"
       : this.phase === "waiting" && !this.choices[id] ? "lobby" : this.phase;
     return Snapshot.parse({
       phase, me: id, room: this.room, ticket: this.tickets[id], epoch: this.epoch,
-      mine: this.acted.has(id), expires: this.expires, ...(phase === "lobby" ? {} : this.repeat[id] ?? this.choices[id]),
+      mine: this.acted.has(id), expires: phase === "lobby" ? 0 : pending?.expires ?? this.expires,
+      ...(phase === "lobby" ? {} : pending?.choice ?? this.choices[id]),
       peer_online: !blocked && this.online.has(other),
       peer_helper: !!(this.choices[id] && phase !== "lobby" && phase !== "waiting" && this.choices[other]?.helper),
-      coaching: !!(phase !== "lobby" && !this.repeat[id] && this.consent.a && this.consent.b),
+      coaching: !!(phase !== "lobby" && !pending && this.consent.a && this.consent.b),
       ...(signal && { signal }),
     });
   }
 
   private seek(id: Member, { language, goal, role, helper }: Choice) {
+    const pending = this.repeat;
+    const previousRoom = this.room;
+    const previousTicket = this.tickets[peer(id)];
     if (this.phase === "finished") {
       this.departed.delete(id);
-      this.repeat[id] = { language, goal, role, helper };
-      this.acted.add(id);
-      if (!this.repeat[peer(id)]) return; // Preserve the peer's private review.
-      this.choices = this.repeat;
-      this.repeat = {};
+      if (!pending) {
+        this.repeat = { id, choice: { language, goal, role, helper },
+          expires: Math.min(this.expires, this.now() + 120_000) };
+        this.acted.add(id);
+        return;
+      }
+      this.enter("waiting");
+      this.choices = { [pending.id]: pending.choice };
+      this.acted.add(pending.id);
       this.consent = {};
       this.room = randomUUID();
-      this.phase = "waiting";
-      this.expires = this.now() + 120_000;
+      this.expires = pending.expires;
     }
     if (this.phase === "lobby" || this.phase === "discarded") {
       // Keep the other unused lobby ticket for simultaneous seeks.
@@ -121,6 +141,9 @@ export class Pair {
         other.role !== role && !(helper && other.helper)) {
       this.enter("offer", 60_000);
     }
+    // The first requester may have tapped Cancel before the new room arrived.
+    // Keep precisely that one cancellation, never a prior admission grant.
+    if (pending) this.crossedCancel = { id: pending.id, room: previousRoom, ticket: previousTicket };
   }
 
   act(id: Member, command: Action): "all" | "self" | Signal {
@@ -136,13 +159,25 @@ export class Pair {
       if (action === "delete") this.deleted.add(id);
       return "all";
     }
-    if (expired) return "all";
-    if (this.phase === "blocked" || room !== this.room) return "self";
+    // Expiring a repeat must not swallow the peer's concurrent seek or revoke.
+    if (expired && this.phase !== "finished") return "all";
+    const unchanged = expired ? "all" : "self";
+    const crossed = this.crossedCancel;
+    if (action === "discard" && crossed?.id === id && crossed.room === room && crossed.ticket === command.ticket) {
+      this.end("discarded");
+      return "all";
+    }
+    if (this.phase === "blocked" || room !== this.room) return unchanged;
+    if (action === "discard" && this.phase === "finished" && (this.repeat?.id === id || this.departed.has(id))) {
+      if (this.repeat?.id !== id || command.ticket !== this.tickets[id]) return unchanged;
+      this.leaveReview(id);
+      return "self";
+    }
     if (action === "discard" || action === "revoke") {
       this.end("discarded");
       return "all";
     }
-    if (this.tickets[id] !== command.ticket || this.acted.has(id)) return "self";
+    if (this.tickets[id] !== command.ticket || this.acted.has(id)) return unchanged;
 
     switch (action) {
       case "seek":
@@ -151,6 +186,7 @@ export class Pair {
         break;
       case "accept":
         if (this.phase !== "offer") return "self";
+        if (this.crossedCancel?.id === id) this.crossedCancel = undefined;
         this.consent[id] = command.coaching;
         this.acted.add(id);
         if (this.acted.size === 2) this.enter("ready", 60_000);

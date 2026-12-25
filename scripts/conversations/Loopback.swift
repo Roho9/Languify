@@ -122,6 +122,18 @@ enum CheckError: Error { case disconnected, timeout, review, setup }
         let guest = try a.review("A las ocho está bien. ¿Afuera?")
         let host = try b.review("A las siete ya no hay lugar. ¿Seis u ocho?")
         guard guest.scope.account != host.scope.account, guest.retry != host.retry else { throw CheckError.review }
-        print("PASS · Two Swift clients, 200 encrypted PCM packets, mutual finish, separate synthetic text reviews and retries")
+        a.send(.seek)
+        try await a.wait(.waiting)
+        a.send(.discard)
+        try await a.wait(.lobby)
+        guard b.latest?.phase == .finished, b.latest?.coaching == true else { throw CheckError.review }
+        a.send(.seek)
+        try await a.wait(.waiting)
+        b.send(.revoke)
+        for endpoint in both {
+            try await endpoint.wait(.discarded)
+            guard endpoint.latest?.coaching == false else { throw CheckError.review }
+        }
+        print("PASS · Two Swift clients, 200 encrypted PCM packets, mutual finish, separate synthetic text reviews and retries, repeat cancellation and mutual withdrawal")
     }
 }
