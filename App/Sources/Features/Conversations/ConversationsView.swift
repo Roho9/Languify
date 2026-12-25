@@ -19,9 +19,18 @@ struct ConversationEntry: View {
     }
 }
 
+private struct PilotSafetyStyle: LabelStyle {
+    let compact: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        if compact { Label(configuration).labelStyle(.iconOnly) }
+        else { configuration.title }
+    }
+}
+
 struct ConversationsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scene
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(AppServices.self) private var services
     @State private var call: PilotSession
     @State private var edit = ""
@@ -49,6 +58,8 @@ struct ConversationsView: View {
                 .frame(maxWidth: 560)
                 .frame(maxWidth: .infinity)
             }
+            .id(call.state?.phase)
+            .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .bottom) {
                 if let state = call.state, [.offer, .ready, .active, .reconnect, .finishing].contains(state.phase) {
                     safetyBar(state)
@@ -91,15 +102,22 @@ struct ConversationsView: View {
                 .font(.title.bold()).accessibilityAddTraits(.isHeader)
             Text(call.language.varietyNote).foregroundStyle(.secondary)
             Card {
-                Picker("Situation", selection: $call.goal) {
-                    ForEach(ConversationGoal.allCases, id: \.self) { Text($0.title).tag($0) }
-                }.pickerStyle(.segmented)
-                Picker("My role", selection: $call.role) {
-                    Text("Make a booking").tag(ConversationRole.booking)
-                    Text("Offer options").tag(ConversationRole.host)
+                LabeledContent("Situation") {
+                    Picker("Situation", selection: $call.goal) {
+                        ForEach(ConversationGoal.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }.labelsHidden()
                 }
-                Text("Only you see your task").font(.caption.bold()).foregroundStyle(.secondary)
-                Text(call.task.objective).font(.title3.weight(.medium))
+                LabeledContent("My role") {
+                    Picker("My role", selection: $call.role) {
+                        Text("Make a booking").tag(ConversationRole.booking)
+                        Text("Offer options").tag(ConversationRole.host)
+                    }.labelsHidden()
+                }
+                Divider()
+                Text("Your private objective").font(.caption.bold()).foregroundStyle(.secondary)
+                Text(call.role == .booking ? call.task.objective :
+                    "Listen to the request and offer alternatives. You’ll get the available times when you both accept.")
+                    .font(.title3.weight(.medium))
                 Button(call.hint ? "Hide phrase" : "Start with a hint") { call.hint.toggle() }
                     .buttonStyle(.bordered).accessibilityIdentifier("pilot.hint")
                 if call.hint { phrase(call.task.hint) }
@@ -168,8 +186,8 @@ struct ConversationsView: View {
         case .offer:
             Label("Your partner is here", systemImage: "person.2.fill").font(.title2.bold())
             Text("You both chose \(call.goal.title) in \(call.language.displayName). Your partner will \(call.role == .booking ? "offer options" : "make a booking") as \(state.peerHelper ? "a fluent helper" : "a learner").")
-            Text(call.task.objective)
             Text("Both of you must accept and then join. Each of you can hear live voice after that. Anyone nearby must agree. Your partner could record externally.")
+            Text("Reporting immediately blocks this pairing. Your coordinator can review the report date and account for 30 days, without a recording.").font(.footnote)
             if state.mine || call.accepting {
                 ProgressView("Waiting for acceptance")
             } else {
@@ -197,6 +215,8 @@ struct ConversationsView: View {
             Label(call.ended ? "Microphone off" : call.live ? (call.muted ? "Muted" : "Microphone on") : "Starting audio…",
                   systemImage: call.live && !call.muted ? "mic.fill" : "mic.slash")
                 .font(.headline).foregroundStyle(.tint)
+            Text(state.coaching && !call.helper && call.analysisNotice == nil ? "Local coaching enabled" : "Voice only")
+                .font(.subheadline)
             countdown(state)
             if let signal = call.signal {
                 Text(signal == .slower ? "Your partner asks you to slow down." : "Your partner asks you to repeat.")
@@ -253,12 +273,19 @@ struct ConversationsView: View {
                 }
             }
             HStack {
-                Button(state.phase == .offer ? "Decline" : "Leave and discard", role: .destructive) { call.end(.discard) }
-                Spacer()
-                Button("Block", role: .destructive) { call.end(.block) }
-                Button("Report", role: .destructive) { call.end(.report) }
+                Button(role: .destructive) { call.end(.discard) } label: {
+                    Label(state.phase == .offer ? "Decline" : "Leave and discard", systemImage: "phone.down.fill")
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                Spacer(minLength: 0)
+                Button(role: .destructive) { call.end(.block) } label: {
+                    Label("Block", systemImage: "nosign").frame(minWidth: 44, minHeight: 44)
+                }
+                Button(role: .destructive) { call.end(.report) } label: {
+                    Label("Report", systemImage: "flag.fill").frame(minWidth: 44, minHeight: 44)
+                }
             }
-            .frame(minHeight: 44)
+            .labelStyle(PilotSafetyStyle(compact: typeSize.isAccessibilitySize))
         }
         .buttonStyle(.bordered)
         .padding(.horizontal)
@@ -282,6 +309,7 @@ struct ConversationsView: View {
         if call.reviewing { ProgressView("Checking your own turns…") }
         else if retry {
             Text(call.review?.retry ?? call.task.retry).font(.title2)
+            if let focus = call.modelFocus { Text(focus).font(.headline) }
             Text("Say it out loud without looking. The microphone is off.")
             Button("I tried it · show my review") { retry = false }.primaryAction()
         } else {
@@ -292,6 +320,7 @@ struct ConversationsView: View {
                     Text(review.strength)
                     Divider()
                     Text("One way to reply").font(.headline)
+                    Text("From a matching practice example").font(.caption).foregroundStyle(.secondary)
                     phrase(review.alternative)
                     Text(review.why)
                     Text(review.register).font(.footnote)

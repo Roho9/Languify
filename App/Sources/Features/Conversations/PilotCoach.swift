@@ -12,10 +12,21 @@ nonisolated enum DrillFocus {
     case confirmTogether
     case abstain
 
-    var instruction: String? {
+    func instruction(for skill: ConversationSkill) -> String? {
         switch self {
-        case .independentRecall: "Pause before looking at the example. Can you say the key detail from memory?"
-        case .changeOneDetail: "Change just one detail. Keep the rest of your reply in your own words."
+        case .independentRecall:
+            switch skill {
+            case .chooseTime: "Without looking, say which time works and add a polite closing."
+            case .askFollowUp: "Say your choice from memory, then ask for the detail you still need."
+            case .offerAlternatives: "From memory, explain what changed before offering a time."
+            case .requestClarification: "Ask for the missing detail in your own words, without the repeat button."
+            }
+        case .changeOneDetail:
+            switch skill {
+            case .requestClarification: "Ask about just the part you missed. Leave out the details you already know."
+            case .offerAlternatives: "Say what changed first. Leave a pause after your offer for the other person to choose."
+            default: "Name the new detail where your partner can hear it clearly. Keep the rest in your own words."
+            }
         case .confirmTogether: "Finish with a question that checks you both understood the plan."
         case .abstain: nil
         }
@@ -44,7 +55,7 @@ actor PilotCoach {
         Prior assisted examples: \(previous.assisted). Retry: \(review.retry)
         """
         let result = try? await session.respond(to: prompt, generating: DrillFocus.self)
-        return Task.isCancelled ? nil : result?.content.instruction
+        return Task.isCancelled ? nil : result?.content.instruction(for: review.skill)
     }
 }
 #endif

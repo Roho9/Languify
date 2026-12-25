@@ -30,6 +30,19 @@ final class LanguifyUITests: XCTestCase {
         XCTAssertTrue(app.buttons["home.start"].waitForExistence(timeout: 5))
     }
 
+    func testConversationsLargeText() throws {
+        app.terminate()
+        app.launchArguments += ["-conversations", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
+        app.launch()
+        tapContinue()
+        tapVisible("language.es")
+        for _ in 0..<7 { tapContinue() }
+        tapVisible("pilot.open")
+        reveal(app.buttons["pilot.hint"])
+        snapshot("72-pilot-es-large-text")
+        try app.performAccessibilityAudit(for: [.textClipped, .hitRegion])
+    }
+
     func testLaunchToResponsiveUI() {
         app.terminate()
         let options = XCTMeasureOptions()

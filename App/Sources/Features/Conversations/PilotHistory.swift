@@ -8,7 +8,7 @@ import LanguifyKit
 enum PilotHistory {
     typealias Profile = [String: ConversationProgress]
     private static let vault = KeychainStore(service: "app.languify.pilot.history")
-    private static let key = "observations.v1"
+    private static let key = AppConfiguration.isRunningTests ? "tests.\(UUID())" : "observations.v1"
 
     static func owner(endpoint: URL, token: String) -> String {
         Data(SHA256.hash(data: Data((endpoint.absoluteString + "|" + token).utf8))).base64EncodedString()
